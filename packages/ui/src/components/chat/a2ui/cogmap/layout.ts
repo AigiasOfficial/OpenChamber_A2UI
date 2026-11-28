@@ -49,7 +49,11 @@ export function computeCogMapLayout(
   nodes: readonly CogMapNode[],
   edges: readonly CogMapEdge[],
   direction: CogMapDirection = 'up',
+  spacing = 1,
 ): CogMapLayoutResult {
+  // `spacing` stretches (>1) or condenses (<1) the gaps between cards; card sizes stay the same.
+  const hGap = Math.round(H_GAP * spacing);
+  const vGap = Math.round(V_GAP * spacing);
   if (nodes.length === 0) {
     return { nodes: [], edges: [], width: 480, height: 240 };
   }
@@ -194,7 +198,7 @@ export function computeCogMapLayout(
 
   // 5. Assign balanced X/Y coordinates centered across the widest row.
   const heightById = new Map(nodes.map((node) => [node.id, estimateNodeHeight(node)]));
-  const rowWidths = rows.map((row) => (row.length === 0 ? 0 : row.length * NODE_WIDTH + (row.length - 1) * H_GAP));
+  const rowWidths = rows.map((row) => (row.length === 0 ? 0 : row.length * NODE_WIDTH + (row.length - 1) * hGap));
   const maxRowWidth = Math.max(NODE_WIDTH, ...rowWidths);
   const canvasWidth = maxRowWidth + PADDING * 2;
 
@@ -214,7 +218,7 @@ export function computeCogMapLayout(
       const height = heightById.get(id) ?? BASE_NODE_HEIGHT;
       const item: PositionedNode = {
         node,
-        x: Math.round(startX + colIndex * (NODE_WIDTH + H_GAP)),
+        x: Math.round(startX + colIndex * (NODE_WIDTH + hGap)),
         y: Math.round(cursorY + (rowMaxHeight - height) / 2),
         width: NODE_WIDTH,
         height,
@@ -224,10 +228,10 @@ export function computeCogMapLayout(
       positionedNodes.push(item);
     });
 
-    cursorY += rowMaxHeight + V_GAP;
+    cursorY += rowMaxHeight + vGap;
   });
 
-  const canvasHeight = Math.max(240, cursorY - V_GAP + PADDING);
+  const canvasHeight = Math.max(240, cursorY - vGap + PADDING);
 
   // 6. Route SVG Bezier edges (with smooth side arcs for feedback loops or same-row links).
   const positionedEdges: PositionedEdge[] = [];

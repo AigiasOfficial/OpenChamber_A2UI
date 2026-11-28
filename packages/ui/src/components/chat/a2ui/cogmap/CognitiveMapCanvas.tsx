@@ -59,6 +59,10 @@ function edgeStrokeColor(sign: CogMapEdgeSign): string {
   return 'var(--status-success)';
 }
 
+/** Gap multipliers for the "condense / spread" controls; index 3 is the default layout. */
+const SPACING_STEPS = [0.45, 0.6, 0.8, 1, 1.3, 1.7, 2.2, 2.8] as const;
+const DEFAULT_SPACING_INDEX = 3;
+
 function clampZoom(z: number): number {
   return Math.max(0.2, Math.min(2.5, Math.round(z * 1000) / 1000));
 }
@@ -81,7 +85,7 @@ export function CognitiveMapCanvas({
   nodes,
   edges,
   focusNodeId = null,
-  compact = false,
+  compact: compactProp = false,
   height = 360,
   editable = false,
   disabled = false,
@@ -90,6 +94,16 @@ export function CognitiveMapCanvas({
   onExpandToPanel,
   onPacingChange,
 }: CognitiveMapCanvasProps) {
+  // Full screen: native browser fullscreen on the map root, with a fixed-overlay fallback where
+  // the Fullscreen API is unavailable or refused (embedded webviews, iframes).
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const [nativeFullscreen, setNativeFullscreen] = React.useState(false);
+  const [overlayFullscreen, setOverlayFullscreen] = React.useState(false);
+  const isFullscreen = nativeFullscreen || overlayFullscreen;
+  // In full screen an inline map behaves like the panel (fills the screen, inspector available).
+  const compact = compactProp && !isFullscreen;
+  const [spacingIndex, setSpacingIndex] = React.useState(DEFAULT_SPACING_INDEX);
+  const spacing = SPACING_STEPS[spacingIndex] ?? 1;
   const [direction, setDirection] = React.useState<CogMapDirection>('up');
   const [filter, setFilter] = React.useState<StructuralFilter>('all');
   const [selectedId, setSelectedIdState] = React.useState<string | null>(focusNodeId);
@@ -153,7 +167,10 @@ export function CognitiveMapCanvas({
   }
 
   const analysis = React.useMemo(() => analyzeCogMapGraph(nodes, edges), [nodes, edges]);
-  const layout = React.useMemo(() => computeCogMapLayout(nodes, edges, direction), [nodes, edges, direction]);
+  const layout = React.useMemo(
+    () => computeCogMapLayout(nodes, edges, direction, spacing),
+    [nodes, edges, direction, spacing],
+  );
 
   const headSet = React.useMemo(() => new Set(analysis.heads.map((h) => h.id)), [analysis.heads]);
   const tailSet = React.useMemo(() => new Set(analysis.tails.map((t) => t.id)), [analysis.tails]);
@@ -218,13 +235,74 @@ export function CognitiveMapCanvas({
   }, [height, layout.height, layout.nodes.length, layout.width]);
 
   // Fit viewport cleanly on initial render or when map dimensions change substantially.
-  const layoutSig = `${mapId}:${layout.nodes.length}:${layout.width}x${layout.height}:${direction}`;
+  const layoutSig = `${mapId}:${layout.nodes.length}:${layout.width}x${layout.height}:${direction}:${isFullscreen ? 'fs' : 'in'}`;
   const fittedSigRef = React.useRef('');
+  const prevLayoutRef = React.useRef({ width: layout.width, height: layout.height, spacing });
   React.useLayoutEffect(() => {
     if (fittedSigRef.current === layoutSig) return;
+    const prev = prevLayoutRef.current;
+    prevLayoutRef.current = { width: layout.width, height: layout.height, spacing };
+    const el = viewportRef.current;
+    if (fittedSigRef.current && prev.spacing !== spacing && el) {
+      // Spread/condense keeps the current zoom and the spot under the viewport centre,
+      // so the user stays where they were instead of being re-fitted.
+      fittedSigRef.current = layoutSig;
+      const cx = el.clientWidth / 2;
+      const cy = el.clientHeight / 2;
+      const z = zoomRef.current;
+      const p = panRef.current;
+      const relX = (cx - p.x) / z / Math.max(prev.width, 1);
+      const relY = (cy - p.y) / z / Math.max(prev.height, 1);
+      const nextPan = { x: cx - relX * layout.width * z, y: cy - relY * layout.height * z };
+      panRef.current = nextPan;
+      setPan(nextPan);
+      return;
+    }
     fittedSigRef.current = layoutSig;
     fitView();
-  }, [fitView, layoutSig]);
+  }, [fitView, layout.height, layout.width, layoutSig, spacing]);
+
+  React.useEffect(() => {
+    const onChange = () => {
+      setNativeFullscreen(Boolean(rootRef.current) && document.fullscreenElement === rootRef.current);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  React.useEffect(() => {
+    if (!overlayFullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOverlayFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlayFullscreen]);
+
+  // Entering full screen: wheel zoom works without clicking first and the inspector opens.
+  React.useEffect(() => {
+    if (isFullscreen) {
+      setWheelArmed(true);
+      setSidebarOpen(true);
+    } else if (compactProp) {
+      setWheelArmed(false);
+      setSidebarOpen(false);
+    }
+  }, [compactProp, isFullscreen]);
+
+  const toggleFullscreen = React.useCallback(() => {
+    if (isFullscreen) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      setOverlayFullscreen(false);
+      return;
+    }
+    const el = rootRef.current;
+    if (el && typeof el.requestFullscreen === 'function' && document.fullscreenEnabled !== false) {
+      el.requestFullscreen().catch(() => setOverlayFullscreen(true));
+    } else {
+      setOverlayFullscreen(true);
+    }
+  }, [isFullscreen]);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -468,10 +546,14 @@ export function CognitiveMapCanvas({
 
   return (
     <div
+      ref={rootRef}
       data-cogmap-canvas={mapId}
+      data-cogmap-fullscreen={isFullscreen ? 'true' : undefined}
       className={cn(
         'flex flex-col overflow-hidden rounded-xl border border-border bg-background text-foreground',
         compact ? 'w-full' : 'h-full min-h-0 flex-1',
+        isFullscreen && 'h-full w-full rounded-none border-0',
+        overlayFullscreen && 'fixed inset-0 z-[1000] h-screen w-screen',
       )}
     >
       {/* Header & Controls Toolbar */}
@@ -553,6 +635,40 @@ export function CognitiveMapCanvas({
             +
           </button>
 
+          <div
+            className="inline-flex h-6 items-center rounded-md border border-border bg-background typography-micro text-muted-foreground"
+            title="Spacing between concepts"
+          >
+            <button
+              type="button"
+              onClick={() => setSpacingIndex((i) => Math.max(0, i - 1))}
+              disabled={spacingIndex === 0}
+              aria-label="Condense map"
+              title="Condense: pull concepts closer together"
+              className="inline-flex h-full w-6 items-center justify-center rounded-l-md hover:text-foreground disabled:opacity-40"
+            >
+              <Icon name="collapse-vertical" className="size-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSpacingIndex(DEFAULT_SPACING_INDEX)}
+              title="Reset spacing"
+              className="inline-flex h-full min-w-[2.25rem] items-center justify-center border-x border-border px-1 tabular-nums hover:text-foreground"
+            >
+              {spacing === 1 ? 'Space' : `${spacing.toFixed(1)}×`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSpacingIndex((i) => Math.min(SPACING_STEPS.length - 1, i + 1))}
+              disabled={spacingIndex === SPACING_STEPS.length - 1}
+              aria-label="Spread map"
+              title="Spread: push concepts further apart"
+              className="inline-flex h-full w-6 items-center justify-center rounded-r-md hover:text-foreground disabled:opacity-40"
+            >
+              <Icon name="expand-up-down" className="size-3" />
+            </button>
+          </div>
+
           {editable && onMutate && (
             <Button
               type="button"
@@ -588,12 +704,23 @@ export function CognitiveMapCanvas({
             </button>
           )}
 
-          {onExpandToPanel && (
+          {onExpandToPanel && !isFullscreen && (
             <Button type="button" size="xs" variant="outline" onClick={onExpandToPanel}>
-              <Icon name="fullscreen" className="size-3.5" />
+              <Icon name="layout-right" className="size-3.5" />
               Panel
             </Button>
           )}
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-pressed={isFullscreen}
+            aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+            title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+          >
+            <Icon name={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} className="size-3.5" />
+          </button>
         </div>
       </div>
 
