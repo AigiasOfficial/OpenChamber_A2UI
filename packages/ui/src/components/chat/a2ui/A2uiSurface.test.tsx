@@ -222,4 +222,18 @@ describe('A2uiSurface component rendering', () => {
     expect(submitted[0].action).toBe('ladder_up');
     expect(submitted[0].context.nodeId).toBe('n2');
   });
+
+  test('renders standalone single-component CognitiveMap shorthand without createSurface envelope', async () => {
+    const shorthand = JSON.stringify({
+      id: 'cm',
+      component: 'CognitiveMap',
+      title: 'Shorthand Map',
+      dsl: 'n1: Keep baseline [option]\nn2: Believable interviews [goal]\nn1 +> n2',
+    });
+
+    await renderSurface(shorthand, { kind: 'demo', answered: null, submit: async () => {} });
+    expect(host.textContent).toContain('Shorthand Map');
+    expect(host.textContent).toContain('Keep baseline');
+    expect(host.textContent).toContain('Believable interviews');
+  });
 });

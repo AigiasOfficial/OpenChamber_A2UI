@@ -964,7 +964,7 @@ export function CognitiveMapCanvas({
                           ? 'var(--status-info)'
                           : isDownstream
                             ? 'var(--status-success)'
-                            : undefined,
+                            : activeSelectedId || selectedEdge ? undefined : `color-mix(in srgb, ${roleMeta.accent} 65%, var(--border))`,
                     }}
                     className={cn(
                       'absolute inset-s-0 top-0 flex cursor-pointer flex-col gap-1 rounded-lg border bg-background px-2.5 py-2 text-start shadow-xs transition-opacity',

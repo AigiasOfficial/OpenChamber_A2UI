@@ -681,13 +681,25 @@ export function parseA2uiMessages(source: string, complete: boolean): A2uiParseR
   items.forEach((raw, index) => {
     const parsed = a2uiMessageSchema.safeParse(raw);
     if (!parsed.success) {
-      // Recover stray top-level component objects (e.g. a model closing updateComponents one item early).
-      const strayComponent = componentSchema.safeParse(raw);
-      const lastActiveId = order[order.length - 1];
-      if (strayComponent.success && lastActiveId && KNOWN_COMPONENT_TYPES.has(strayComponent.data.component)) {
-        const targetSurface = surfaces.get(lastActiveId);
-        if (targetSurface) {
-          targetSurface.components.set(strayComponent.data.id, strayComponent.data);
+      // Recover standalone single-component shorthand (e.g. `{"id":"cm","component":"CognitiveMap","mapId":"m1"}`)
+      // and stray top-level component objects emitted after updateComponents closed early.
+      const normalizedRaw = isPlainObject(raw) && typeof raw.component === 'string' && typeof raw.id !== 'string'
+        ? { ...raw, id: 'root' }
+        : raw;
+      const strayComponent = componentSchema.safeParse(normalizedRaw);
+      if (strayComponent.success && KNOWN_COMPONENT_TYPES.has(strayComponent.data.component)) {
+        const lastActiveId = order[order.length - 1];
+        if (lastActiveId) {
+          const targetSurface = surfaces.get(lastActiveId);
+          if (targetSurface) {
+            targetSurface.components.set(strayComponent.data.id, strayComponent.data);
+            return;
+          }
+        } else {
+          // Promote a bare top-level component into a minimal surface whose root is that component.
+          const surface = ensureSurface('s1');
+          surface.rootId = strayComponent.data.id;
+          surface.components.set(strayComponent.data.id, strayComponent.data);
           return;
         }
       }

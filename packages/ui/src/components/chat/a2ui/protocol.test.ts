@@ -223,4 +223,21 @@ describe('A2UI protocol parser & reactive data engine', () => {
     expect(parsed.surface.components.get('root')?.component).toBe('CognitiveMap');
     expect(parsed.surface.components.get('root')?.mapId).toBe('m1');
   });
+
+  test('promotes standalone single-component shorthand into a ready surface', () => {
+    // Regression: agents embedding `{"id":"cm","component":"CognitiveMap","mapId":"m1"}` directly inside ```a2ui.
+    const singleWithId = '{"id":"cm","component":"CognitiveMap","mapId":"m1"}';
+    const parsedWithId = parseA2uiMessages(singleWithId, true);
+    expect(parsedWithId.kind).toBe('ready');
+    if (parsedWithId.kind !== 'ready') return;
+    expect(parsedWithId.surface.rootId).toBe('cm');
+    expect(parsedWithId.surface.components.get('cm')?.mapId).toBe('m1');
+
+    const singleWithoutId = '{"component":"CognitiveMap","mapId":"m2"}';
+    const parsedWithoutId = parseA2uiMessages(singleWithoutId, true);
+    expect(parsedWithoutId.kind).toBe('ready');
+    if (parsedWithoutId.kind !== 'ready') return;
+    expect(parsedWithoutId.surface.rootId).toBe('root');
+    expect(parsedWithoutId.surface.components.get('root')?.mapId).toBe('m2');
+  });
 });
