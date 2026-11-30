@@ -2,6 +2,8 @@ import React from 'react';
 import { toast } from '@/components/ui';
 import { dispatchPageWaiting } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { createA2uiPageDraftStorage } from '../../a2ui/draftStorage';
 import type { ToolPart } from '@/lib/opencode/model';
 import type { RenderedPageAsk } from '@/lib/opencode/tools';
 import { answerRenderedPage } from '@/lib/renderPageAnswer';
@@ -18,6 +20,8 @@ export function A2uiPageFrame({ part, source, ask }: { part: ToolPart; source: s
   const A2uiSurface = useA2uiSurfaceComponent();
   const [sentSummary, setSentSummary] = React.useState<string | null>(null);
   const { sessionID, callID } = part;
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey, getRuntimeKey);
+  const draft = React.useMemo(() => createA2uiPageDraftStorage(runtimeKey, sessionID, callID), [runtimeKey, sessionID, callID]);
   const [decline, sendDecline] = usePageDecline(sessionID, callID);
   const waiting = ask.kind === 'waiting' && sentSummary === null && decline !== 'declined';
   const blocking = waiting && pageBlocksTurn(ask);
@@ -75,9 +79,11 @@ export function A2uiPageFrame({ part, source, ask }: { part: ToolPart; source: s
     >
       {A2uiSurface ? (
         <A2uiSurface
+          key={JSON.stringify([runtimeKey, sessionID, callID])}
           source={source}
           complete
           host={host}
+          draft={draft}
           onNotDrawn={reportNotDrawn}
           actions={waiting ? <DeclinePageButton onDecline={sendDecline} disabled={decline === 'sending'} /> : null}
         />

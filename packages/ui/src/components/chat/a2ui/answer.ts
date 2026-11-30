@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { stableReplyInputId } from '../uiBlocks/answer';
-import type { A2uiJson, A2uiObject } from './protocol';
+import { isPlainObject, joinPointer, setByPointer, type A2uiJson, type A2uiObject } from './protocol';
 
 const jsonValue: z.ZodType<A2uiJson> = z.lazy(() =>
   z.union([
@@ -17,10 +17,33 @@ export const a2uiAnswerDataSchema = z.object({
   action: z.string(),
   surfaceId: z.string(),
   context: z.record(z.string(), jsonValue),
+  dataModelChanges: z.array(z.object({ path: z.string(), value: jsonValue })).optional(),
   note: z.string().optional(),
 });
 
 export type A2uiAnswerData = z.infer<typeof a2uiAnswerDataSchema>;
+
+export function collectA2uiFormChanges(base: A2uiJson, current: A2uiJson): NonNullable<A2uiAnswerData['dataModelChanges']> {
+  const changes: NonNullable<A2uiAnswerData['dataModelChanges']> = [];
+  const visit = (before: A2uiJson | undefined, after: A2uiJson, path: string) => {
+    if (before === after) return;
+    if (isPlainObject(before) && isPlainObject(after) && Object.keys(before).every(key => Object.hasOwn(after, key))) {
+      for (const [key, value] of Object.entries(after)) visit(before[key], value, joinPointer(path, key));
+      return;
+    }
+    if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
+      after.forEach((value, index) => visit(before[index], value, joinPointer(path, String(index))));
+      return;
+    }
+    changes.push({ path, value: after });
+  };
+  visit(base, current, '');
+  return changes;
+}
+
+export function restoreA2uiFormChanges(base: A2uiJson, changes: NonNullable<A2uiAnswerData['dataModelChanges']>): A2uiJson {
+  return changes.reduce((model, change) => setByPointer(model, change.path, change.value), base);
+}
 
 export interface A2uiPageSubmission {
   summary: string;
@@ -84,6 +107,10 @@ export function describeA2uiReplyAnswer(answer: A2uiAnswerData): string {
     lines.push('```');
   }
 
+  if (answer.dataModelChanges) {
+    lines.push('All form edits across every tab and page, as JSON Pointer paths and values relative to the original form. The action context above identifies the submitted group. Unchanged prefills in other groups are not automatically confirmed.');
+    lines.push('```json', JSON.stringify(answer.dataModelChanges, null, 2), '```');
+  }
   if (answer.note?.trim()) {
     lines.push(`Overall note: ${answer.note.trim()}`);
   }

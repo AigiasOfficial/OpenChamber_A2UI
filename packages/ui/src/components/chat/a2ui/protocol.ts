@@ -29,7 +29,7 @@ export type A2uiJson =
 
 export type A2uiObject = { [key: string]: A2uiJson };
 
-export const A2UI_COMPONENT_TYPES = [
+const A2UI_COMPONENT_TYPES = [
   // Standard A2UI Basic Catalog layout & display
   'Column',
   'Row',
@@ -59,8 +59,6 @@ export const A2UI_COMPONENT_TYPES = [
   'BarChart',
   'QuestionBatch',
 ] as const;
-
-export type A2uiComponentType = (typeof A2UI_COMPONENT_TYPES)[number];
 
 const KNOWN_COMPONENT_TYPES = new Set<string>(A2UI_COMPONENT_TYPES);
 
@@ -137,8 +135,6 @@ const a2uiMessageSchema = z.union([
   deleteSurfaceEnvelope,
 ]);
 
-export type A2uiMessage = z.infer<typeof a2uiMessageSchema>;
-
 export interface A2uiSurfaceState {
   surfaceId: string;
   catalogId?: string;
@@ -161,7 +157,7 @@ const decodeSegment = (segment: string): string =>
 const encodeSegment = (segment: string): string =>
   segment.replaceAll('~', '~0').replaceAll('/', '~1');
 
-export function pointerSegments(pointer: string): string[] {
+function pointerSegments(pointer: string): string[] {
   const trimmed = pointer.trim();
   if (!trimmed || trimmed === '/') return [];
   const normalized = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
@@ -173,7 +169,7 @@ export function pointerSegments(pointer: string): string[] {
  * Resolves a data-model path relative to an optional List item scope.
  * Leading "/" is always absolute from surface root; bare names resolve inside scope.
  */
-export function resolvePointer(path: string, scope = ''): string {
+function resolvePointer(path: string, scope = ''): string {
   const trimmed = path.trim();
   if (!trimmed || trimmed === '/') return scope || '/';
   if (trimmed.startsWith('/')) return trimmed;
@@ -270,7 +266,7 @@ const isAnsweredValue = (value: A2uiJson | undefined): boolean => {
   return true;
 };
 
-export function interpolateTemplate(template: string, model: A2uiJson, scope = ''): string {
+function interpolateTemplate(template: string, model: A2uiJson, scope = ''): string {
   if (!template.includes('${')) return template;
   return template.replace(INTERPOLATION_RE, (_, expr: string) => {
     const resolved = getByPointer(model, expr.trim(), scope);
@@ -454,7 +450,7 @@ function scanDelimiterBalance(input: string): { stack: string[]; inString: boole
  * delimiter slips (trailing commas, 1-4 missing closing braces/brackets at EOL,
  * or 1-2 extra closing braces/brackets). Never fabricates content or runs eval.
  */
-export function parseJsonWithSafeRepair(raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
+function parseJsonWithSafeRepair(raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
     return { ok: true, value: JSON.parse(raw) };
   } catch (initialError) {
@@ -772,30 +768,6 @@ export function parseA2uiMessages(source: string, complete: boolean): A2uiParseR
 
   if (!surface.components.has(surface.rootId)) return { kind: 'empty' };
   return { kind: 'ready', surface };
-}
-
-export function extractA2uiQuestionPreview(source: string): string {
-  const parsed = parseA2uiMessages(source, true);
-  if (parsed.kind !== 'ready') return source.trim().slice(0, 2000);
-  const { surface } = parsed;
-  const lines: string[] = [];
-  if (surface.title) lines.push(surface.title);
-  for (const component of surface.components.values()) {
-    if (component.component === 'Text' && typeof component.text === 'string') {
-      lines.push(interpolateTemplate(component.text, surface.dataModel));
-    } else if (component.component === 'Card' && typeof component.title === 'string') {
-      lines.push(interpolateTemplate(component.title, surface.dataModel));
-    } else if (component.component === 'QuestionBatch') {
-      const items = resolveDynamicValue(component.items, surface.dataModel);
-      if (Array.isArray(items)) {
-        lines.push(`${items.length} questions`);
-        for (const item of items.slice(0, 12)) {
-          if (isPlainObject(item) && typeof item.question === 'string') lines.push(`- ${item.question}`);
-        }
-      }
-    }
-  }
-  return lines.join('\n').trim().slice(0, 2000);
 }
 
 const MAX_PAGE_SUMMARY_LENGTH = 500;
