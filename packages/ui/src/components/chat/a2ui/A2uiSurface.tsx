@@ -16,12 +16,13 @@ import { useI18n } from '@/lib/i18n';
 import { KIT_SHARED_CSS, kitVariables, seriesColor } from '../lib/visualKit';
 import { MarkdownContent } from '../MarkdownRenderer';
 import { MarkdownPresentationContext } from '../markdown/MarkdownPresentationContext';
-import { useBlockDelivery } from '../uiBlocks/useBlockDelivery';
+import { useA2uiFormState } from '@/hooks/useA2uiFormState';
 import { A2uiBarChart, A2uiLineChart, type A2uiChartSeries } from './A2uiCharts';
 import { A2uiCognitiveMap } from './A2uiCognitiveMap';
 import { A2uiQuestionBatch } from './A2uiQuestionBatch';
 import {
   describeA2uiReplyAnswer,
+  collectA2uiFormChanges,
   type A2uiAnswerData,
   type A2uiPageSubmission,
   type A2uiReplyDraft,
@@ -38,7 +39,6 @@ import {
   resolveBoolean,
   resolveDynamicValue,
   resolveString,
-  setByPointer,
   type A2uiComponent,
   type A2uiJson,
   type A2uiObject,
@@ -998,56 +998,14 @@ export function A2uiSurface({
     if (notDrawnErrors) onNotDrawn?.(notDrawnErrors);
   }, [notDrawnErrors, onNotDrawn]);
 
-  const [initialDraft] = React.useState(() => (host.answered ? undefined : draft?.load()));
-  const [userOverrides, setUserOverrides] = React.useState<A2uiJson | null>(() => initialDraft?.dataModel ?? null);
-  const [note, setNote] = React.useState(() => initialDraft?.note ?? host.answered?.note ?? '');
-  const [noteOpen, setNoteOpen] = React.useState(() => note.length > 0);
-  const [openModalId, setOpenModalId] = React.useState<string | null>(null);
-
-  const { sending, sent, setSent, failed, deliver } = useBlockDelivery(host.answered !== null, draft?.save);
-
-  const [shownAnswer, setShownAnswer] = React.useState(host.answered);
-  if (host.answered !== shownAnswer) {
-    setShownAnswer(host.answered);
-    if (host.answered) {
-      setNote(host.answered.note ?? '');
-      setSent(true);
-    }
-  }
-
-  // Merge parsed surface data model with user edits; when answered, overlay saved answers if present.
   const baseDataModel = React.useMemo<A2uiJson>(
     () => (parsed.kind === 'ready' ? parsed.surface.dataModel : {}),
     [parsed],
   );
-  const dataModel: A2uiJson = React.useMemo(() => {
-    if (userOverrides !== null) return userOverrides;
-    if (host.answered && isPlainObject(baseDataModel)) {
-      const merged: A2uiObject = { ...baseDataModel };
-      if (isPlainObject(host.answered.context.answers)) merged.answers = host.answered.context.answers;
-      if (isPlainObject(host.answered.context.notes)) merged.notes = host.answered.context.notes;
-      return merged;
-    }
-    return baseDataModel;
-  }, [baseDataModel, host.answered, userOverrides]);
-
-  // Persist unsent edits to sessionStorage so reloading mid-questionnaire loses no progress.
-  React.useEffect(() => {
-    if (!draft || sent || host.answered !== null || userOverrides === null) return;
-    draft.save({ dataModel: userOverrides, note });
-  }, [draft, host.answered, note, sent, userOverrides]);
-
+  const { dataModel, setPath, note, setNote, draftFailed, sending, sent, failed, deliver } = useA2uiFormState(baseDataModel, host.answered, draft);
+  const [noteOpen, setNoteOpen] = React.useState(() => note.length > 0);
+  const [openModalId, setOpenModalId] = React.useState<string | null>(null);
   const disabled = !host.submit || !complete || sending || sent;
-
-  const setPath = React.useCallback(
-    (path: string, value: A2uiJson, scope = '') => {
-      setUserOverrides((previous) => {
-        const current = previous ?? baseDataModel;
-        return setByPointer(current, path, value, scope);
-      });
-    },
-    [baseDataModel],
-  );
 
   const dispatchAction = React.useCallback(
     (actionName: string, context: A2uiObject) => {
@@ -1057,6 +1015,7 @@ export function A2uiSurface({
         action: actionName,
         surfaceId: parsed.surface.surfaceId,
         context,
+        dataModelChanges: collectA2uiFormChanges(baseDataModel, dataModel),
         ...(trimmedNote ? { note: trimmedNote } : {}),
       };
       const summary = formatA2uiSummary(actionName, context, trimmedNote || undefined);
@@ -1072,7 +1031,7 @@ export function A2uiSurface({
         void deliver(() => submit(answer, summary));
       }
     },
-    [deliver, disabled, host, note, parsed],
+    [baseDataModel, dataModel, deliver, disabled, host, note, parsed],
   );
 
   const renderMarkdown = React.useCallback(
@@ -1167,6 +1126,8 @@ export function A2uiSurface({
           <fieldset disabled={disabled} className="contents">{actions}</fieldset>
         </div>
       ) : null}
+
+      {draftFailed && <p role="alert">{t('chat.uiBlock.draftFailed')}</p>}
 
       {host.kind === 'reply' && (sent || failed) && (
         <div className="flex min-h-5 items-center gap-2 typography-meta text-muted-foreground" aria-live="polite" data-export-ignore>

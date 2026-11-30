@@ -1,11 +1,8 @@
-export type A2uiSchemaTopic = 'all' | 'forms' | 'charts' | 'cogmap';
+import { z } from 'zod';
 
-/**
- * Compact static pointer loaded into `openchamber.guidance` when rendering is enabled.
- * Replaces the previous ~1,100-token always-on UI_BLOCKS_GUIDANCE so ordinary turns
- * stay lean and the full A2UI catalog loads on demand via `render.schema` as a normal
- * tool result without invalidating prompt caches.
- */
+export const a2uiSchemaTopicSchema = z.enum(['all', 'forms', 'charts', 'cogmap']).catch('all');
+export type A2uiSchemaTopic = z.infer<typeof a2uiSchemaTopicSchema>;
+
 export const A2UI_POINTER_GUIDANCE =
   'A2UI visual UI (inline ```a2ui or openchamber_render a2ui): DO NOT write Markdown tables for numeric series/curves (hourly forecasts, metrics, trends) or long walls of text (>3 paragraphs) for multi-section explanations, step-by-step flows, or comparisons—call openchamber_render action "render.schema" (topic: "charts"|"forms"|"all") first and cluster with LineChart/BarChart, Steps, Tabs, Cards, Details, or Callout. '
   + 'For 4+ questions or choices needing details/notes, use QuestionBatch + awaitAnswer (keep 1–3 simple questions on question). '
@@ -90,11 +87,6 @@ const COGMAP_COMPONENTS = [
   '{"updateComponents":{"surfaceId":"cm1","components":[{"id":"root","component":"Column","children":["map","callout"]},{"id":"map","component":"CognitiveMap","mapId":"m1","focus":"n2","height":360},{"id":"callout","component":"Callout","title":"Key leverage point","text":"Improve POS demand forecast (n4) to raise service levels while lowering safety stock lockup.","tone":"info"}]}}',
   '{"updateDataModel":{"surfaceId":"cm1","value":{}}}',
 ].join('\n');
-
-export function normalizeA2uiSchemaTopic(raw: unknown): A2uiSchemaTopic {
-  if (raw === 'forms' || raw === 'charts' || raw === 'cogmap' || raw === 'all') return raw;
-  return 'all';
-}
 
 export function buildA2uiSchemaReference(topic: A2uiSchemaTopic = 'all'): string {
   const sections = [CORE_PROTOCOL, '', LAYOUT_COMPONENTS];
