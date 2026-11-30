@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   analyzeCogMapGraph,
   computeCausalCone,
+  COGMAP_DSL_LEGEND,
   formatCogMapDeltaDsl,
   parseCogMapDsl,
   serializeCogMapDsl,
@@ -110,5 +111,21 @@ describe('CognitiveMap graph helpers & deterministic Sugiyama layout', () => {
     expect(delta).toContain('<cogmap-user-delta mapId="m1" fromRev="2" toRev="3">');
     expect(delta).toContain('+ n5: Regional audit bottleneck [constraint,user]');
     expect(delta).toContain('+ n5 -> n4');
+  });
+
+  test('hand-off DSL keeps notes and round-trips; the legend explains inhibiting edges', () => {
+    const map: CognitiveMap = {
+      id: 'm1', sessionId: 's1', rev: 4, pacing: 'collab', title: 'Handoff', createdAt: 0, updatedAt: 0, focusNodeId: null,
+      nodes: [
+        { id: 'n1', label: 'Ship weekly', role: 'goal', author: 'agent', status: 'agreed', note: 'Agreed  with\nteam' },
+        { id: 'n2', label: 'Manual QA', role: 'factor', author: 'user', status: 'agreed' },
+      ],
+      edges: [{ id: 'e1', from: 'n2', to: 'n1', sign: '-' }],
+    };
+    const dsl = serializeCogMapDsl(map, { includeNotes: true });
+    expect(dsl).toContain('n1: Ship weekly [goal] // Agreed with team');
+    expect(serializeCogMapDsl(map)).not.toContain('//');
+    expect(parseCogMapDsl(dsl).nodes.find((node) => node.id === 'n1')?.note).toBe('Agreed with team');
+    expect(COGMAP_DSL_LEGEND).toContain('`a -> b` a INHIBITS');
   });
 });

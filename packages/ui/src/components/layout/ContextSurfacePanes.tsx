@@ -709,7 +709,7 @@ export const ContextSurfacePanes: React.FC = () => {
         >
           <React.Suspense fallback={null}>
             <ContextPanelHeaderSlotProvider value={headerSlotFor(cogmapZone.zone, cogmapZone.activeTab?.mode === 'cogmap')}>
-              <CognitiveMapView visible={cogmapZone.isOpen && cogmapZone.activeTab?.mode === 'cogmap'} />
+              <CognitiveMapView zone={cogmapZone.zone} visible={cogmapZone.isOpen && cogmapZone.activeTab?.mode === 'cogmap'} />
             </ContextPanelHeaderSlotProvider>
           </React.Suspense>
         </ZonePane>

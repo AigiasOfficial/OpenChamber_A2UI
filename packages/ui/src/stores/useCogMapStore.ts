@@ -3,7 +3,7 @@ import { opencodeClient } from '@/lib/opencode/client';
 import { ascendingId } from '@/lib/opencode/ids';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeKey } from '@/lib/runtime-switch';
-import { formatCogMapDeltaDsl } from '@/components/chat/a2ui/cogmap/graph';
+import { COGMAP_DSL_LEGEND, formatCogMapDeltaDsl, serializeCogMapDsl } from '@/components/chat/a2ui/cogmap/graph';
 import type {
   CogMapAuthor,
   CogMapLadderingIntent,
@@ -35,14 +35,14 @@ interface CogMapStoreState {
   loadingBySession: Record<string, boolean>;
   // Snapshot of each map at the last point the agent saw it, used to compute minimal user deltas.
   lastSyncedByKey: Record<string, CognitiveMap>;
-  // Draft toggle for brand-new sessions before their first message creates a sessionId.
-  draftModeActive: boolean;
-  draftPacing: CogMapPacing;
   selectedMapIdBySession: Record<string, string | null>;
+  // Main chat id -> true while its Cognitive Map side session is being forked.
+  startingByParent: Record<string, boolean>;
+  // Pacing chosen in the panel before a side session exists.
+  startPacing: CogMapPacing;
 
-  setDraftMode: (active: boolean, pacing?: CogMapPacing) => void;
-  setDraftPacing: (pacing: CogMapPacing) => void;
-  consumeDraftMode: () => { active: boolean; pacing: CogMapPacing };
+  setStarting: (parentSessionId: string, starting: boolean) => void;
+  setStartPacing: (pacing: CogMapPacing) => void;
   setSelectedMapId: (sessionId: string, mapId: string | null) => void;
 
   fetchSessionMaps: (sessionId: string) => Promise<CogMapSessionState | null>;
@@ -71,25 +71,19 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
   sessions: {},
   loadingBySession: {},
   lastSyncedByKey: {},
-  draftModeActive: false,
-  draftPacing: 'collab',
   selectedMapIdBySession: {},
+  startingByParent: {},
+  startPacing: 'collab',
 
-  setDraftMode: (active, pacing) =>
-    set((state) => ({
-      draftModeActive: active,
-      draftPacing: pacing ?? state.draftPacing,
-    })),
+  setStarting: (parentSessionId, starting) =>
+    set((state) => {
+      const next = { ...state.startingByParent };
+      if (starting) next[parentSessionId] = true;
+      else delete next[parentSessionId];
+      return { startingByParent: next };
+    }),
 
-  setDraftPacing: (pacing) => set({ draftPacing: pacing }),
-
-  consumeDraftMode: () => {
-    const { draftModeActive, draftPacing } = get();
-    if (draftModeActive) {
-      set({ draftModeActive: false });
-    }
-    return { active: draftModeActive, pacing: draftPacing };
-  },
+  setStartPacing: (pacing) => set({ startPacing: pacing }),
 
   setSelectedMapId: (sessionId, mapId) =>
     set((state) => ({
@@ -284,10 +278,9 @@ const INTENT_INSTRUCTIONS: Record<CogMapLadderingIntent, string> = {
 };
 
 /**
- * Asks the agent to build the first map right away when Cognitive Map Mode is switched on
- * in a session that already has a conversation, instead of waiting for the next user message.
- * The mode guidance (already written server-side before this runs) carries the modeling rules,
- * so this stays a tiny one-shot nudge.
+ * Asks the side session's agent to build the first map right away from the forked
+ * conversation. The mode guidance (written server-side before this runs) carries the
+ * modeling rules, so this stays a tiny one-shot nudge.
  */
 export async function dispatchCogMapStart(params: {
   sessionId: string;
@@ -297,7 +290,7 @@ export async function dispatchCogMapStart(params: {
   const { sessionId, directory, pacing } = params;
   const text = [
     `<cogmap-start pacing="${pacing}">`,
-    'Cognitive Map Mode was just switched on. Build the cognitive map for this conversation now with openchamber_cogmap (cogmap.mutate), then cogmap.analyze.',
+    'The user opened a Cognitive Map side session on the conversation above. Build the cognitive map for it now with openchamber_cogmap (cogmap.mutate), then cogmap.analyze.',
     pacing === 'auto'
       ? 'Map the whole scenario discussed so far in one go.'
       : 'Start with the 3–5 most important concepts so the user can steer.',
@@ -346,6 +339,73 @@ export async function dispatchCogMapLaddering(params: {
     text: lines.join('\n'),
     metadata: {
       openchamberCogMapIntent: { mapId, intent, nodeId: node.id },
+    },
+  });
+}
+
+/**
+ * Sends a free-form instruction typed in the Cognitive Map panel to the side session,
+ * together with any canvas edits the agent has not seen yet.
+ */
+export async function dispatchCogMapPrompt(params: {
+  sessionId: string;
+  directory: string;
+  mapId: string | null;
+  text: string;
+}): Promise<void> {
+  const { sessionId, directory, mapId, text } = params;
+  const userDelta = mapId ? useCogMapStore.getState().consumeUserDelta(sessionId, mapId) : '';
+  const lines = [
+    `<cogmap-prompt${mapId ? ` mapId="${mapId}"` : ''}>`,
+    text.trim(),
+    'Apply this to the map with openchamber_cogmap (cogmap.mutate) and reply in 1–2 sentences.',
+    '</cogmap-prompt>',
+  ];
+  if (userDelta) lines.unshift(userDelta);
+  await opencodeClient.resumeWithSyntheticInput({
+    runtimeKey: getRuntimeKey(),
+    id: ascendingId('msg'),
+    sessionId,
+    directory,
+    text: lines.join('\n'),
+    metadata: {
+      openchamberCogMapIntent: { intent: 'prompt', ...(mapId ? { mapId } : {}) },
+    },
+  });
+}
+
+/**
+ * Builds the message that returns a finished map to the main chat: the full Mini-DSL
+ * with notes, the legend needed to read it, and a short instruction on how to use it.
+ */
+export function buildCogMapHandoffText(map: CognitiveMap): string {
+  return [
+    `<cogmap-handoff mapId="${map.id}" rev="${map.rev}">`,
+    'The user worked out the Cognitive Map below with an assistant in a separate side session forked from this chat. It is their current understanding of the problem: where it conflicts with earlier assumptions in this chat, the map wins.',
+    'Use it as structured context for the rest of this session (goals, levers, constraints, assumptions and causal links), not as a task list. Reply with 2–4 short bullets naming the insights that change or sharpen the work here, then continue with the user\'s work. Do not redraw the map and do not call openchamber_cogmap in this chat.',
+    COGMAP_DSL_LEGEND,
+    '<dsl>',
+    serializeCogMapDsl(map, { includeNotes: true }),
+    '</dsl>',
+    '</cogmap-handoff>',
+  ].join('\n');
+}
+
+/** Sends the current map back into the main chat as one compact message. */
+export async function dispatchCogMapHandoff(params: {
+  parentSessionId: string;
+  directory: string;
+  map: CognitiveMap;
+}): Promise<void> {
+  const { parentSessionId, directory, map } = params;
+  await opencodeClient.resumeWithSyntheticInput({
+    runtimeKey: getRuntimeKey(),
+    id: ascendingId('msg'),
+    sessionId: parentSessionId,
+    directory,
+    text: buildCogMapHandoffText(map),
+    metadata: {
+      openchamberCogMapIntent: { intent: 'handoff', mapId: map.id, rev: map.rev },
     },
   });
 }

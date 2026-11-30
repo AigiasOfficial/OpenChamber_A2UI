@@ -439,7 +439,9 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
   const chatMinimum = isVertical ? CONTEXT_CHAT_MIN_HEIGHT : CONTEXT_CHAT_MIN_WIDTH;
   const sidebarWidth = useUIStore((state) => (isVertical ? 0 : state.sidebarWidth));
   const expandedChatManual = useUIStore((state) => state.contextZoneExpandedChatSizes[zone]);
-  const expandedChatSize = Math.max(
+  // An expanded Cognitive Map takes the whole workspace: the user works in the map, not the chat.
+  const fullAreaExpanded = isExpanded && activeTab?.mode === 'cogmap';
+  const expandedChatSize = fullAreaExpanded ? 0 : Math.max(
     chatMinimum,
     expandedChatManual ?? (isVertical ? CONTEXT_CHAT_MIN_HEIGHT : sidebarWidth),
   );

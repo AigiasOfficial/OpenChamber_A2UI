@@ -25,7 +25,7 @@ export type {
 
 export { analyzeCogMap } from './analyze.js';
 export { formatCogMapDeltaDsl, parseCogMapDsl, serializeCogMapDsl } from './dsl.js';
-export { buildCogMapModeGuidance, COGMAP_POINTER_GUIDANCE } from './guidance.js';
+export { buildCogMapModeGuidance, COGMAP_DSL_LEGEND } from './guidance.js';
 
 export interface CogMapRuntimeDependencies extends CogMapStoreDependencies {
   emitOpen?: (event: CogMapOpenEvent) => number;
@@ -92,9 +92,7 @@ export function createCogMapRuntime(dependencies: CogMapRuntimeDependencies) {
       });
       return {
         ...summary,
-        note: 'Applied delta and updated the live Cognitive Map UI. Embed `{"id":"cm","component":"CognitiveMap","mapId":"'
-          + summary.mapId
-          + '"}` in A2UI or call cogmap.open to focus the side panel without redrawing the graph.',
+        note: 'Applied delta; the live Cognitive Map panel already shows it. Do not redraw the map in chat.',
       };
     }
 

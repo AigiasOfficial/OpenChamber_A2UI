@@ -15,7 +15,7 @@ import type {
 } from './contracts.js';
 import { hasMessage, isNonEmptyString, isOpenChamberMetadata, isSessionMetadata, isStoredPins } from './guards.js';
 import { A2UI_POINTER_GUIDANCE } from '../openchamber-control/a2ui-schema.js';
-import { buildCogMapModeGuidance, COGMAP_POINTER_GUIDANCE } from '../cogmap/guidance.js';
+import { buildCogMapModeGuidance } from '../cogmap/guidance.js';
 import { LEAD_GUIDANCE, leadBriefEntry } from '../session-lead/guidance.js';
 import { readLead } from '../session-lead/metadata.js';
 
@@ -221,7 +221,6 @@ const buildGuidance = ({ linking, naming, rendering, secrets, workflows, project
     linking && naming ? WORK_NAME_GUIDANCE : '',
     linking ? DISPATCH_GUIDANCE : '',
     rendering ? A2UI_POINTER_GUIDANCE : '',
-    rendering ? COGMAP_POINTER_GUIDANCE : '',
     rendering ? RENDER_PAGE_GUIDANCE : '',
     rendering ? REPLY_COMMAND_GUIDANCE : '',
     secrets ? SECRET_REQUEST_GUIDANCE : '',

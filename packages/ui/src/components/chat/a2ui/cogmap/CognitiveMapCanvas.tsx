@@ -3,6 +3,7 @@ import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 import { analyzeCogMapGraph, computeCausalCone, serializeCogMapDsl } from './graph';
 import { computeCogMapLayout } from './layout';
@@ -26,14 +27,15 @@ export interface CognitiveMapCanvasProps {
   nodes: readonly CogMapNode[];
   edges: readonly CogMapEdge[];
   focusNodeId?: string | null;
-  compact?: boolean;
-  height?: number;
   editable?: boolean;
   disabled?: boolean;
   onMutate?: (payload: CogMapMutationPayload) => Promise<void> | void;
   onLadder?: (intent: CogMapLadderingIntent, node: CogMapNode) => Promise<void> | void;
-  onExpandToPanel?: () => void;
   onPacingChange?: (pacing: CogMapPacing) => void;
+  /** Whether the hosting panel currently takes the full workspace. */
+  expanded?: boolean;
+  /** Toggles the hosting panel between docked and full workspace width. */
+  onToggleExpanded?: () => void;
 }
 
 type StructuralFilter = 'all' | 'heads' | 'tails' | 'hubs' | 'loops';
@@ -85,26 +87,18 @@ export function CognitiveMapCanvas({
   nodes,
   edges,
   focusNodeId = null,
-  compact: compactProp = false,
-  height = 360,
   editable = false,
   disabled = false,
   onMutate,
   onLadder,
-  onExpandToPanel,
   onPacingChange,
+  expanded = false,
+  onToggleExpanded,
 }: CognitiveMapCanvasProps) {
-  // Full screen: native browser fullscreen on the map root, with a fixed-overlay fallback where
-  // the Fullscreen API is unavailable or refused (embedded webviews, iframes).
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  const [nativeFullscreen, setNativeFullscreen] = React.useState(false);
-  const [overlayFullscreen, setOverlayFullscreen] = React.useState(false);
-  const isFullscreen = nativeFullscreen || overlayFullscreen;
-  // In full screen an inline map behaves like the panel (fills the screen, inspector available).
-  const compact = compactProp && !isFullscreen;
   const [spacingIndex, setSpacingIndex] = React.useState(DEFAULT_SPACING_INDEX);
   const spacing = SPACING_STEPS[spacingIndex] ?? 1;
-  const [direction, setDirection] = React.useState<CogMapDirection>('up');
+  // Eden convention: goals (ends) always on top.
+  const direction: CogMapDirection = 'up';
   const [filter, setFilter] = React.useState<StructuralFilter>('all');
   const [selectedId, setSelectedIdState] = React.useState<string | null>(focusNodeId);
   const [selectedEdgeId, setSelectedEdgeId] = React.useState<string | null>(null);
@@ -122,9 +116,9 @@ export function CognitiveMapCanvas({
   const [zoom, setZoom] = React.useState(1);
   const [pan, setPan] = React.useState({ x: 0, y: 0 });
   const [dragging, setDragging] = React.useState(false);
-  const [copiedDsl, setCopiedDsl] = React.useState(false);
+  const [dslCopyState, setDslCopyState] = React.useState<'idle' | 'copied' | 'failed'>('idle');
   const [ladderingBusy, setLadderingBusy] = React.useState<CogMapLadderingIntent | null>(null);
-  const [sidebarOpen, setSidebarOpen] = React.useState(!compact);
+  const [sidebarOpen, setSidebarOpen] = React.useState(true);
 
   // Inline editor states for zero-token co-creation.
   const [addFormOpen, setAddFormOpen] = React.useState(false);
@@ -150,11 +144,6 @@ export function CognitiveMapCanvas({
   const panRef = React.useRef(pan);
   zoomRef.current = zoom;
   panRef.current = pan;
-  // Inline (compact) maps live inside the scrolling chat: only take over the wheel after the user
-  // clicks into the map, so scrolling past it keeps scrolling the conversation.
-  const [wheelArmed, setWheelArmed] = React.useState(!compact);
-  const wheelArmedRef = React.useRef(wheelArmed);
-  wheelArmedRef.current = wheelArmed;
   const markerPrefix = React.useId().replace(/:/g, '');
 
   // Keep selected node synced when parent pushes a new focusNodeId.
@@ -224,7 +213,7 @@ export function CognitiveMapCanvas({
       return;
     }
     const vw = el.clientWidth || 640;
-    const vh = el.clientHeight || height;
+    const vh = el.clientHeight || 360;
     const scaleX = (vw - 24) / Math.max(layout.width, 1);
     const scaleY = (vh - 24) / Math.max(layout.height, 1);
     const nextZoom = clampZoom(Math.min(1, scaleX, scaleY));
@@ -232,10 +221,10 @@ export function CognitiveMapCanvas({
     const offsetY = Math.round((vh - layout.height * nextZoom) / 2);
     setZoom(nextZoom);
     setPan({ x: offsetX, y: offsetY });
-  }, [height, layout.height, layout.nodes.length, layout.width]);
+  }, [layout.height, layout.nodes.length, layout.width]);
 
   // Fit viewport cleanly on initial render or when map dimensions change substantially.
-  const layoutSig = `${mapId}:${layout.nodes.length}:${layout.width}x${layout.height}:${direction}:${isFullscreen ? 'fs' : 'in'}`;
+  const layoutSig = `${mapId}:${layout.nodes.length}:${layout.width}x${layout.height}:${direction}:${expanded ? 'full' : 'docked'}`;
   const fittedSigRef = React.useRef('');
   const prevLayoutRef = React.useRef({ width: layout.width, height: layout.height, spacing });
   React.useLayoutEffect(() => {
@@ -262,52 +251,9 @@ export function CognitiveMapCanvas({
     fitView();
   }, [fitView, layout.height, layout.width, layoutSig, spacing]);
 
-  React.useEffect(() => {
-    const onChange = () => {
-      setNativeFullscreen(Boolean(rootRef.current) && document.fullscreenElement === rootRef.current);
-    };
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
-
-  React.useEffect(() => {
-    if (!overlayFullscreen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOverlayFullscreen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [overlayFullscreen]);
-
-  // Entering full screen: wheel zoom works without clicking first and the inspector opens.
-  React.useEffect(() => {
-    if (isFullscreen) {
-      setWheelArmed(true);
-      setSidebarOpen(true);
-    } else if (compactProp) {
-      setWheelArmed(false);
-      setSidebarOpen(false);
-    }
-  }, [compactProp, isFullscreen]);
-
-  const toggleFullscreen = React.useCallback(() => {
-    if (isFullscreen) {
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      setOverlayFullscreen(false);
-      return;
-    }
-    const el = rootRef.current;
-    if (el && typeof el.requestFullscreen === 'function' && document.fullscreenEnabled !== false) {
-      el.requestFullscreen().catch(() => setOverlayFullscreen(true));
-    } else {
-      setOverlayFullscreen(true);
-    }
-  }, [isFullscreen]);
-
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement | null;
-    if (compact) setWheelArmed(true);
     if (target?.closest('[data-cogmap-node], [data-cogmap-edge], button, input, textarea, select')) return;
     dragOriginRef.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y, moved: false };
     setDragging(true);
@@ -345,7 +291,6 @@ export function CognitiveMapCanvas({
     const el = viewportRef.current;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
-      if (!wheelArmedRef.current) return;
       event.preventDefault();
       const rect = el.getBoundingClientRect();
       const cx = event.clientX - rect.left;
@@ -376,13 +321,11 @@ export function CognitiveMapCanvas({
       nodes: [...nodes],
       edges: [...edges],
     });
-    try {
-      await navigator.clipboard.writeText(dsl);
-      setCopiedDsl(true);
-      setTimeout(() => setCopiedDsl(false), 1600);
-    } catch {
-      // Clipboard unavailable in sandboxed or headless contexts.
-    }
+    // navigator.clipboard only exists in secure contexts; plain-HTTP LAN access needs the
+    // execCommand fallback in copyTextToClipboard.
+    const result = await copyTextToClipboard(dsl);
+    setDslCopyState(result.ok ? 'copied' : 'failed');
+    setTimeout(() => setDslCopyState('idle'), 1600);
   };
 
   const triggerLadder = async (intent: CogMapLadderingIntent, node: CogMapNode) => {
@@ -546,15 +489,9 @@ export function CognitiveMapCanvas({
 
   return (
     <div
-      ref={rootRef}
       data-cogmap-canvas={mapId}
-      data-cogmap-fullscreen={isFullscreen ? 'true' : undefined}
-      className={cn(
-        'flex flex-col overflow-hidden rounded-xl border border-border bg-background text-foreground',
-        compact ? 'w-full' : 'h-full min-h-0 flex-1',
-        isFullscreen && 'h-full w-full rounded-none border-0',
-        overlayFullscreen && 'fixed inset-0 z-[1000] h-screen w-screen',
-      )}
+      data-cogmap-expanded={expanded ? 'true' : undefined}
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background text-foreground"
     >
       {/* Header & Controls Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 py-2">
@@ -602,16 +539,6 @@ export function CognitiveMapCanvas({
 
           <button
             type="button"
-            onClick={() => setDirection((prev) => (prev === 'up' ? 'down' : 'up'))}
-            title={direction === 'up' ? 'Goals at top (Eden convention) — click to invert' : 'Causes at top — click for Goals at top'}
-            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 typography-micro text-muted-foreground hover:text-foreground"
-          >
-            <Icon name={direction === 'up' ? 'arrow-up' : 'arrow-down'} className="size-3" />
-            <span>{direction === 'up' ? 'Ends ↑' : 'Ends ↓'}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setZoom((z) => clampZoom(z * 0.85))}
             aria-label="Zoom out"
             className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background typography-micro text-muted-foreground hover:text-foreground"
@@ -645,7 +572,7 @@ export function CognitiveMapCanvas({
               disabled={spacingIndex === 0}
               aria-label="Condense map"
               title="Condense: pull concepts closer together"
-              className="inline-flex h-full w-6 items-center justify-center rounded-l-md hover:text-foreground disabled:opacity-40"
+              className="inline-flex h-full w-6 items-center justify-center rounded-s-md hover:text-foreground disabled:opacity-40"
             >
               <Icon name="collapse-vertical" className="size-3" />
             </button>
@@ -663,7 +590,7 @@ export function CognitiveMapCanvas({
               disabled={spacingIndex === SPACING_STEPS.length - 1}
               aria-label="Spread map"
               title="Spread: push concepts further apart"
-              className="inline-flex h-full w-6 items-center justify-center rounded-r-md hover:text-foreground disabled:opacity-40"
+              className="inline-flex h-full w-6 items-center justify-center rounded-e-md hover:text-foreground disabled:opacity-40"
             >
               <Icon name="expand-up-down" className="size-3" />
             </button>
@@ -688,39 +615,32 @@ export function CognitiveMapCanvas({
             title="Copy compact Mini-DSL"
             className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 typography-micro text-muted-foreground hover:text-foreground"
           >
-            <Icon name={copiedDsl ? 'check' : 'file-copy'} className="size-3" />
-            <span>{copiedDsl ? 'Copied' : 'DSL'}</span>
+            <Icon name={dslCopyState === 'copied' ? 'check' : dslCopyState === 'failed' ? 'close' : 'file-copy'} className="size-3" />
+            <span>{dslCopyState === 'copied' ? 'Copied' : dslCopyState === 'failed' ? 'Copy failed' : 'DSL'}</span>
           </button>
-
-          {!compact && (
-            <button
-              type="button"
-              onClick={() => setSidebarOpen((prev) => !prev)}
-              aria-pressed={sidebarOpen}
-              className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 typography-micro text-muted-foreground hover:text-foreground"
-            >
-              <Icon name="filter-3" className="size-3" />
-              <span>Inspect</span>
-            </button>
-          )}
-
-          {onExpandToPanel && !isFullscreen && (
-            <Button type="button" size="xs" variant="outline" onClick={onExpandToPanel}>
-              <Icon name="layout-right" className="size-3.5" />
-              Panel
-            </Button>
-          )}
 
           <button
             type="button"
-            onClick={toggleFullscreen}
-            aria-pressed={isFullscreen}
-            aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-            title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+            onClick={() => setSidebarOpen((prev) => !prev)}
+            aria-pressed={sidebarOpen}
+            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 typography-micro text-muted-foreground hover:text-foreground"
           >
-            <Icon name={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} className="size-3.5" />
+            <Icon name="filter-3" className="size-3" />
+            <span>Inspect</span>
           </button>
+
+          {onToggleExpanded && (
+            <button
+              type="button"
+              onClick={onToggleExpanded}
+              aria-pressed={expanded}
+              aria-label={expanded ? 'Dock map panel' : 'Use full width'}
+              title={expanded ? 'Dock map panel' : 'Use full width'}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+            >
+              <Icon name={expanded ? 'fullscreen-exit' : 'fullscreen'} className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -746,18 +666,16 @@ export function CognitiveMapCanvas({
           ))}
         </div>
 
-        {!compact && (
-          <div className="flex items-center gap-1.5">
-            <Icon name="search" className="size-3.5 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Filter concepts…"
-              className="h-6 w-36 rounded-md border border-border bg-background px-2 typography-micro text-foreground placeholder:text-muted-foreground focus:outline-none"
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-1.5">
+          <Icon name="search" className="size-3.5 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Filter concepts…"
+            className="h-6 w-36 rounded-md border border-border bg-background px-2 typography-micro text-foreground placeholder:text-muted-foreground focus:outline-none"
+          />
+        </div>
       </div>
 
       {/* Zero-token Co-creation Add Node Form */}
@@ -832,10 +750,6 @@ export function CognitiveMapCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          onPointerLeave={() => {
-            if (compact) setWheelArmed(false);
-          }}
-          style={compact ? { height } : undefined}
           className={cn(
             'relative min-h-[240px] flex-1 overflow-hidden select-none bg-[radial-gradient(color-mix(in_srgb,var(--border)_65%,transparent)_1px,transparent_1px)] [background-size:18px_18px]',
             dragging ? 'cursor-grabbing' : 'cursor-grab',
@@ -1055,90 +969,10 @@ export function CognitiveMapCanvas({
             </div>
           )}
 
-          {compact && edgeDetails && (
-            <div className="absolute inset-x-2 bottom-2 z-40 rounded-lg border border-border bg-background/95 p-2.5 shadow-md backdrop-blur-xs">
-              {edgeDetails}
-            </div>
-          )}
-
-          {/* Compact Inline Quick Inspector Bar (when a node is clicked inside inline A2UI) */}
-          {compact && selectedNode && (
-            <div className="absolute inset-x-2 bottom-2 z-40 flex flex-col gap-2 rounded-lg border border-border bg-background/95 p-2.5 shadow-md backdrop-blur-xs">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono typography-micro text-muted-foreground">{selectedNode.id}</span>
-                    <span className="oc-badge" data-tone={ROLE_META[selectedNode.role].badgeTone}>
-                      {ROLE_META[selectedNode.role].label}
-                    </span>
-                    <span className="typography-micro font-semibold text-foreground">{selectedNode.label}</span>
-                    {selectedNode.pole && (
-                      <span className="typography-micro italic text-muted-foreground">… {selectedNode.pole}</span>
-                    )}
-                  </div>
-                  {selectedNode.note && (
-                    <div className="mt-1 typography-micro text-muted-foreground">{selectedNode.note}</div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close inspector"
-                  onClick={() => setSelectedId(null)}
-                  className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                >
-                  <Icon name="close" className="size-3.5" />
-                </button>
-              </div>
-
-              {onLadder && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled || ladderingBusy !== null}
-                    onClick={() => void triggerLadder('ladder_up', selectedNode)}
-                  >
-                    <Icon name="arrow-up" className="size-3" />
-                    Why?
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled || ladderingBusy !== null}
-                    onClick={() => void triggerLadder('ladder_down', selectedNode)}
-                  >
-                    <Icon name="arrow-down" className="size-3" />
-                    How?
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled || ladderingBusy !== null}
-                    onClick={() => void triggerLadder('challenge', selectedNode)}
-                  >
-                    <Icon name="arrow-left-right" className="size-3" />
-                    Challenge
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    disabled={disabled || ladderingBusy !== null}
-                    onClick={() => void triggerLadder('explain', selectedNode)}
-                  >
-                    Explain
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Full-Mode Right Inspector & Structural Analysis Sidebar */}
-        {!compact && sidebarOpen && (
+        {sidebarOpen && (
           <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-s border-border bg-background p-3">
             {edgeDetails ?? (selectedNode ? (
               <div className="flex flex-col gap-2.5">
@@ -1272,6 +1106,17 @@ export function CognitiveMapCanvas({
                           >
                             <Icon name="flow-chart" className="size-3" />
                             Find Loops
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="col-span-2"
+                            disabled={disabled || ladderingBusy !== null}
+                            onClick={() => void triggerLadder('explain', selectedNode)}
+                          >
+                            <Icon name="information" className="size-3" />
+                            Explain
                           </Button>
                         </div>
                       </div>
