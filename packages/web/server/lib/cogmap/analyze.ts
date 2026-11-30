@@ -93,11 +93,13 @@ export function analyzeCogMap(map: CognitiveMap): CogMapAnalysis {
               : negativeCount % 2 === 0
                 ? 'reinforcing'
                 : 'balancing';
+            const loopTitle = map.loopTitles?.[[...new Set(stackNodes)].sort().join(',')];
             loops.push({
               nodes: [...stackNodes],
               labels: stackNodes.map((id) => nodeById.get(id)?.label ?? id),
               edges: cycleEdges.map((item) => item.id),
               polarity,
+              ...(loopTitle ? { title: loopTitle } : {}),
             });
           }
           continue;

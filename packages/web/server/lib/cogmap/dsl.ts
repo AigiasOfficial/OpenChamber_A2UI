@@ -115,6 +115,12 @@ export function serializeCogMapDsl(map: CognitiveMap, options: SerializeDslOptio
     }
   }
 
+  for (const [key, loopTitle] of Object.entries(map.loopTitles ?? {})) {
+    if (key.split(',').every((id) => nodesToShow.some((node) => node.id === id))) {
+      lines.push(`# loop ${key}: "${loopTitle.replaceAll('"', "'")}"`);
+    }
+  }
+
   if (omittedCount > 0 && focus) {
     lines.push(`# +${omittedCount} nodes outside depth ${options.depth} of ${focus}`);
   }

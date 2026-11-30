@@ -42,6 +42,8 @@ export interface CognitiveMap {
   focusNodeId: string | null;
   nodes: CogMapNode[];
   edges: CogMapEdge[];
+  /** Short titles for feedback loops, keyed by the loop's node ids sorted and joined with ",". */
+  loopTitles?: Record<string, string>;
 }
 
 export interface CogMapSessionState {
@@ -66,6 +68,7 @@ export interface CogMapLoop {
   labels: string[];
   edges: string[];
   polarity: 'reinforcing' | 'balancing' | 'uncertain';
+  title?: string;
 }
 
 export interface CogMapAnalysis {

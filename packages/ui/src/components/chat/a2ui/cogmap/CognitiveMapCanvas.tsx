@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
-import { analyzeCogMapGraph, computeCausalCone, serializeCogMapDsl } from './graph';
+import { analyzeCogMapGraph, cogMapLoopKey, computeCausalCone, serializeCogMapDsl } from './graph';
 import { computeCogMapLayout } from './layout';
 import type {
   CogMapDirection,
@@ -27,6 +27,7 @@ export interface CognitiveMapCanvasProps {
   nodes: readonly CogMapNode[];
   edges: readonly CogMapEdge[];
   focusNodeId?: string | null;
+  loopTitles?: Record<string, string>;
   editable?: boolean;
   disabled?: boolean;
   onMutate?: (payload: CogMapMutationPayload) => Promise<void> | void;
@@ -87,6 +88,7 @@ export function CognitiveMapCanvas({
   nodes,
   edges,
   focusNodeId = null,
+  loopTitles,
   editable = false,
   disabled = false,
   onMutate,
@@ -320,6 +322,7 @@ export function CognitiveMapCanvas({
       title,
       nodes: [...nodes],
       edges: [...edges],
+      loopTitles,
     });
     // navigator.clipboard only exists in secure contexts; plain-HTTP LAN access needs the
     // execCommand fallback in copyTextToClipboard.
@@ -1290,10 +1293,12 @@ export function CognitiveMapCanvas({
                           }}
                           className="flex flex-col gap-0.5 rounded-md border border-border/60 bg-muted/20 px-2 py-1 text-start typography-micro hover:bg-muted/50"
                         >
-                          <span className="font-medium">
-                            {loop.polarity === 'reinforcing' ? 'R · Reinforcing' : loop.polarity === 'balancing' ? 'B · Balancing' : '? · Uncertain'}
+                          <span className="line-clamp-2 font-semibold text-foreground">
+                            {loopTitles?.[cogMapLoopKey(loop.nodes)] ?? loop.labels.join(' → ')}
                           </span>
-                          <span className="truncate text-muted-foreground">{loop.nodes.join(' → ')} → {loop.nodes[0]}</span>
+                          <span className="text-muted-foreground">
+                            {loop.polarity === 'reinforcing' ? 'Reinforcing loop' : loop.polarity === 'balancing' ? 'Balancing loop' : 'Uncertain loop'}
+                          </span>
                         </button>
                       ))}
                     </div>
