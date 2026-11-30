@@ -38,6 +38,10 @@ export interface CognitiveMap {
   focusNodeId: string | null;
   nodes: CogMapNode[];
   edges: CogMapEdge[];
+  /** Short titles for feedback loops, keyed by the loop's node ids sorted and joined with ",". */
+  loopTitles?: Record<string, string>;
+  /** One- or two-sentence explanations of feedback loops, keyed like `loopTitles`. */
+  loopNotes?: Record<string, string>;
 }
 
 export interface CogMapSessionState {
@@ -86,6 +90,7 @@ export interface CogMapMutationInput {
   removeNodeIds?: unknown;
   addEdges?: unknown;
   removeEdgeIds?: unknown;
+  nameLoops?: unknown;
 }
 
 export interface CogMapMutationSummary {
@@ -117,6 +122,8 @@ export interface CogMapLoop {
   labels: string[];
   edges: string[];
   polarity: 'reinforcing' | 'balancing' | 'uncertain';
+  title?: string;
+  note?: string;
 }
 
 export interface CogMapAnalysis {

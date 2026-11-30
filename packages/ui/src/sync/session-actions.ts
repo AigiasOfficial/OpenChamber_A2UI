@@ -60,6 +60,7 @@ import {
 } from "@/lib/sessionReviewMetadata"
 import { withContextObligatoryMessage, type ContextObligatoryMessage } from "@/lib/contextObligatoryMessages"
 import { getBtwOriginalSessionID, getBtwSessionID, isBtwSession, withoutBtwSessionLink } from "@/lib/sessionBtwMetadata"
+import { getCogMapOriginalSessionID, getCogMapSessionID, isCogMapSession, withoutCogMapSessionLink } from "@/lib/sessionCogMapMetadata"
 import { type LinkedIssue } from "@/lib/linkedIssues"
 import { withSessionWorkClosed, withSessionWorkState, type SessionWork } from "@/lib/sessionWorkMetadata"
 import { isPinnedMetadata, withSessionPinned } from "@/lib/sessionPins"
@@ -1266,6 +1267,21 @@ async function cleanupReviewMetadataBeforeDelete(
     return
   }
 
+  if (isCogMapSession(session)) {
+    const originalSessionID = getCogMapOriginalSessionID(session)
+    if (originalSessionID) await unlinkParent(originalSessionID, (metadata) => withoutCogMapSessionLink(metadata, sessionId))
+    return
+  }
+
+  const cogmapSessionID = getCogMapSessionID(session)
+  if (cogmapSessionID) {
+    try {
+      if (!isStaleRuntime(expectedRuntimeKey)) await deleteSession(cogmapSessionID, { expectedRuntimeKey })
+    } catch (error) {
+      console.warn("[session-actions] failed to delete cognitive map fork before parent delete", error)
+    }
+  }
+
   const btwSessionID = getBtwSessionID(session)
   if (btwSessionID) {
     try {
@@ -1588,6 +1604,7 @@ export async function archiveSessions(
 
 function hasLinkedSessionCleanup(session: Session): boolean {
   return isReviewSession(session) || isBtwSession(session) || Boolean(getBtwSessionID(session))
+    || isCogMapSession(session) || Boolean(getCogMapSessionID(session))
 }
 
 function planArchiveBatches(ids: string[]) {

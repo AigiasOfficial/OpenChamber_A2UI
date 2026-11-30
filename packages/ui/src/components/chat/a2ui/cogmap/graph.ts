@@ -20,23 +20,55 @@ function formatEdgeArrow(edge: CogMapEdge): string {
   return edge.label ? `${edge.from} ${arrow} ${edge.to} (${edge.label})` : `${edge.from} ${arrow} ${edge.to}`;
 }
 
-function formatNodeLine(node: CogMapNode): string {
+function formatNodeLine(node: CogMapNode, includeNotes = false): string {
   const tags: string[] = [node.role];
   if (node.status === 'proposed') tags.push('proposed');
   if (node.author === 'user') tags.push('user');
   if (node.cluster) tags.push(`@${node.cluster}`);
   const phrase = node.pole ? `${node.label} ... ${node.pole}` : node.label;
-  return `${node.id}: ${phrase} [${tags.join(',')}]`;
+  const base = `${node.id}: ${phrase} [${tags.join(',')}]`;
+  if (!includeNotes || !node.note) return base;
+  return `${base} // ${node.note.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
 }
 
-export function serializeCogMapDsl(map: Pick<CognitiveMap, 'id' | 'rev' | 'pacing' | 'title' | 'nodes' | 'edges'>): string {
+/** Key under which a feedback loop's title is stored: its node ids, sorted, joined with ",". */
+export const cogMapLoopKey = (nodeIds: readonly string[]): string => [...new Set(nodeIds)].sort().join(',');
+
+function formatLoopTitleLines(
+  loopTitles: Record<string, string> | undefined,
+  loopNotes: Record<string, string> | undefined,
+): string[] {
+  return Object.entries(loopTitles ?? {}).map(([key, title]) => {
+    const note = loopNotes?.[key];
+    return `# loop ${key}: "${title.replaceAll('"', "'")}"${note ? ` // ${note.replace(/\s+/g, ' ')}` : ''}`;
+  });
+}
+
+/**
+ * How to read the Mini-DSL. Sent along with every DSL hand-off because `->` means
+ * "inhibits" here, which a model would otherwise read as "leads to".
+ * Keep in sync with COGMAP_DSL_LEGEND in packages/web/server/lib/cogmap/guidance.ts.
+ */
+export const COGMAP_DSL_LEGEND = [
+  'Mini-DSL legend: `# map:<id> rev:<n> pacing:<auto|collab> "<title>"` is the header.',
+  'Node line: `<id>: <label> ... <contrast pole> [<role>,proposed?,user?,@cluster?] // <note>` (pole, flags and note are optional; `user` = added or edited by the user; `proposed` = not yet accepted).',
+  'Roles: goal = desired end, option = action/lever, factor = intermediate cause/state, constraint = risk/limit, assumption = uncertain belief.',
+  'Loop lines: `# loop <id>,<id>,...: "<title>" // <explanation>` name and explain a feedback loop through those nodes.',
+  'Edge lines, up to 4 per line separated by `|`: `a +> b` a promotes/leads to b, `a -> b` a INHIBITS/reduces b, `a ?> b` uncertain influence; `(text)` after an edge says why.',
+].join('\n');
+
+export function serializeCogMapDsl(
+  map: Pick<CognitiveMap, 'id' | 'rev' | 'pacing' | 'title' | 'nodes' | 'edges' | 'loopTitles' | 'loopNotes'>,
+  options: { includeNotes?: boolean } = {},
+): string {
   const lines: string[] = [
     `# map:${map.id} rev:${map.rev} pacing:${map.pacing} "${map.title.replaceAll('"', "'")}"`,
   ];
-  for (const node of map.nodes) lines.push(formatNodeLine(node));
+  for (const node of map.nodes) lines.push(formatNodeLine(node, options.includeNotes === true));
   for (let i = 0; i < map.edges.length; i += 4) {
     lines.push(map.edges.slice(i, i + 4).map(formatEdgeArrow).join(' | '));
   }
+  lines.push(...formatLoopTitleLines(map.loopTitles, map.loopNotes));
   return lines.join('\n');
 }
 

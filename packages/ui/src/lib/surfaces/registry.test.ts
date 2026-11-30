@@ -52,13 +52,11 @@ describe('getVisibleContextRailSurfaces', () => {
     expect(shown({ receivedPagesShown: true, hiddenSurfaces: ['pages'] })).toBe(false);
   });
 
-  test('shows the Cognitive Map surface when cogmapShown is active or a cogmap tab is open, except on VS Code', () => {
+  test('always shows the Cognitive Map surface except on VS Code or when the user hid it', () => {
     const shown = (options: Partial<Parameters<typeof getVisibleContextRailSurfaces>[0]>) => getVisibleContextRailSurfaces({ ...baseOptions, ...options }).some((s) => s.id === 'cogmap');
-    expect(shown({})).toBe(false);
-    expect(shown({ cogmapShown: true })).toBe(true);
-    expect(shown({ cogmapShown: true, isVSCode: true })).toBe(false);
-    expect(shown({ tabs: [{ mode: 'cogmap' }] })).toBe(true);
-    expect(shown({ cogmapShown: true, hiddenSurfaces: ['cogmap'] })).toBe(false);
+    expect(shown({})).toBe(true);
+    expect(shown({ isVSCode: true })).toBe(false);
+    expect(shown({ hiddenSurfaces: ['cogmap'] })).toBe(false);
   });
 
   test('the browser surface can be opened from the rail with no tab yet', () => {
@@ -79,7 +77,7 @@ describe('getVisibleContextRailSurfaces', () => {
       railOrder: ['notes', 'git', 'editor', 'pr', 'terminal', 'context'],
     });
     expect(surfaces.map((surface) => surface.id)).toEqual([
-      'notes',
+      'notes', 'cogmap',
       'git', 'pr', 'walkthrough',
       'editor', 'terminal', 'browser',
       'context',

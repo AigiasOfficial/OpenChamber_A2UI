@@ -113,7 +113,7 @@ export const OPENCHAMBER_NOTIFY_ACTIONS = Object.freeze(
 
 export const OPENCHAMBER_RENDER_ACTION_DEFINITIONS = Object.freeze([
   { action: 'render.page', title: 'Show a page', description: 'Requires a2ui, ui, or html, and optional title' },
-  { action: 'render.schema', title: 'Load A2UI schema', description: 'Return the A2UI protocol and component catalog on demand; optional topic ("all" | "forms" | "charts" | "cogmap")' },
+  { action: 'render.schema', title: 'Load A2UI schema', description: 'Return the A2UI protocol and component catalog on demand; optional topic ("all" | "forms" | "charts")' },
 ]);
 
 export const OPENCHAMBER_RENDER_ACTIONS = Object.freeze(
@@ -124,7 +124,7 @@ export const OPENCHAMBER_COGMAP_ACTION_DEFINITIONS = Object.freeze([
   { action: 'cogmap.read', title: 'Read cognitive map DSL', description: 'Return the current cognitive map as ultra-compact Mini-DSL; optional mapId, focusNodeId, depth, includeNotes' },
   { action: 'cogmap.mutate', title: 'Update cognitive map', description: 'Apply surgical delta mutations (addNodes, updateNodes, removeNodeIds, addEdges, removeEdgeIds, title, pacing, focusNodeId); never pass X/Y coordinates' },
   { action: 'cogmap.analyze', title: 'Analyze cognitive map topology', description: 'Compute deterministic heads (goals), tails (levers/roots), central hubs, and reinforcing/balancing feedback loops' },
-  { action: 'cogmap.open', title: 'Open cognitive map panel', description: 'Open and focus the docked Cognitive Map side panel for the user; optional mapId and focusNodeId' },
+  { action: 'cogmap.open', title: 'Open cognitive map panel', description: 'Focus the Cognitive Map panel for the user; optional mapId and focusNodeId' },
 ]);
 
 export const OPENCHAMBER_COGMAP_ACTIONS = Object.freeze(

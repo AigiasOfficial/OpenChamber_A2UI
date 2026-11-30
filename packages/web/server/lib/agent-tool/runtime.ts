@@ -332,13 +332,13 @@ const RENDER_PAGE_A2UI_DESCRIPTION =
   'Instead of html or ui: A2UI v0.9/v0.10 payload. Prefer passing a native JSON array of envelopes ([{"createSurface":...},{"updateComponents":...},{"updateDataModel":...}]) or shorthand object ({surfaceId, components, data}) so JSON braces stay balanced automatically; a JSONL string is also accepted. Call action "render.schema" first to load the compact component catalog on demand.';
 
 const RENDER_SCHEMA_TOPIC_DESCRIPTION =
-  'For action "render.schema": "all" (default), "forms", "charts", or "cogmap".';
+  'For action "render.schema": "all" (default), "forms", or "charts".';
 
 const RENDER_PARAMETER_PROPERTIES = {
   a2ui: { type: ['array', 'object', 'string'], description: RENDER_PAGE_A2UI_DESCRIPTION },
   ui: { type: 'string', description: RENDER_PAGE_UI_DESCRIPTION },
   html: { type: 'string', description: RENDER_PAGE_HTML_DESCRIPTION },
-  topic: { type: 'string', enum: ['all', 'forms', 'charts', 'cogmap'], description: RENDER_SCHEMA_TOPIC_DESCRIPTION },
+  topic: { type: 'string', enum: ['all', 'forms', 'charts'], description: RENDER_SCHEMA_TOPIC_DESCRIPTION },
   title: { type: 'string', description: `At most ${RENDER_PAGE_MAX_TITLE_LENGTH} characters; without it the page's <title> or first heading names it` },
   awaitAnswer: { type: 'boolean', description: RENDER_PAGE_AWAIT_DESCRIPTION },
   answerLater: { type: 'boolean', description: RENDER_PAGE_LATER_DESCRIPTION },
@@ -405,6 +405,20 @@ const COGMAP_PARAMETER_PROPERTIES: Record<string, ParameterSchema> = {
     },
   },
   removeEdgeIds: { type: 'array', items: { type: 'string' }, description: 'cogmap.mutate: edge IDs to delete' },
+  nameLoops: {
+    type: 'array',
+    description: 'cogmap.mutate: name and explain feedback loops reported by cogmap.analyze (session language); an empty title clears one',
+    items: {
+      type: 'object',
+      properties: {
+        nodes: { type: 'array', items: { type: 'string' }, description: 'Node IDs of the loop, as cogmap.analyze lists them' },
+        title: { type: 'string', description: 'Loop title, 2–5 words (<=80 chars)' },
+        note: { type: 'string', description: 'One or two sentences on what the loop does and why it matters (<=400 chars)' },
+      },
+      required: ['nodes', 'title'],
+      additionalProperties: false,
+    },
+  },
 };
 
 const RENDER_PAGE_SHARE_DESCRIPTION = [
@@ -497,11 +511,11 @@ const RENDER_TOOL_DESCRIPTION = "Draw an interactive A2UI surface, UI block, or 
 const RENDER_TOOL_SHARE_SENTENCE = " share sends the page to other people.";
 
 const COGMAP_TOOL_DESCRIPTION = "Build and explore Eden & Ackermann Cognitive Maps (means-ends causal graphs with contrast poles) with minimal tokens. "
+  + "Use it only in a Cognitive Map side session (when the Cognitive Map Mode instructions are present); the user starts those from the Cognitive Map panel, so never start a map in an ordinary chat. "
   + "One action per call: cogmap.mutate applies surgical deltas (addNodes, updateNodes, removeNodeIds, addEdges, removeEdgeIds) without ever redrawing the full graph or passing X/Y coordinates; "
   + "cogmap.read returns ultra-compact Mini-DSL (optionally scoped by focusNodeId + depth); "
   + "cogmap.analyze computes deterministic heads (goals), tails (levers), central hubs, and reinforcing/balancing feedback loops server-side; "
-  + "cogmap.open opens the docked Cognitive Map side panel. "
-  + "After mutating, embed a compact live-linked A2UI CognitiveMap (`{\"id\":\"cm\",\"component\":\"CognitiveMap\",\"mapId\":\"m1\"}`) in your reply or openchamber_render.";
+  + "cogmap.open focuses the Cognitive Map panel. The user watches the map live in that panel: never redraw it in chat, A2UI, Mermaid or prose.";
 
 const IMAGE_TOOL_DESCRIPTION = "Generate or edit images with the image model the user chose in OpenChamber's settings; your own model stays. "
   + "The call returns the saved file paths, and the chat shows the images to the user, so do not repeat them in your reply. Read a file to look at it. "

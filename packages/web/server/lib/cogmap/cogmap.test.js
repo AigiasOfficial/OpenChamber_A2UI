@@ -124,6 +124,24 @@ describe('cogmap store, DSL, and analysis', () => {
     const polarities = analysis.loops.map((loop) => loop.polarity).sort();
     expect(polarities).toEqual(['balancing', 'reinforcing']);
 
+    await runtime.executeAction(
+      'cogmap.mutate',
+      { nameLoops: [{ nodes: ['n3', 'n2'], title: 'Panik verstärkt Bestellungen', note: 'Knappheit löst Hamsterkäufe aus.' }, { nodes: ['n2', 'ghost'], title: 'ignored' }] },
+      { sessionId: 'sess-loops' },
+    );
+    const named = await runtime.executeAction('cogmap.analyze', {}, { sessionId: 'sess-loops' });
+    const panicLoop = named.loops.find((loop) => loop.nodes.includes('n3'));
+    expect(panicLoop.title).toBe('Panik verstärkt Bestellungen');
+    expect(panicLoop.note).toBe('Knappheit löst Hamsterkäufe aus.');
+    expect(named.loops.find((loop) => loop.nodes.includes('n5')).title).toBeUndefined();
+    const read = await runtime.executeAction('cogmap.read', {}, { sessionId: 'sess-loops' });
+    expect(read.dsl).toContain('# loop n2,n3: "Panik verstärkt Bestellungen" // Knappheit löst Hamsterkäufe aus.');
+
+    await runtime.executeAction('cogmap.mutate', { removeNodeIds: ['n3'] }, { sessionId: 'sess-loops' });
+    const map = await runtime.getMap('sess-loops');
+    expect(map.loopTitles).toBeUndefined();
+    expect(map.loopNotes).toBeUndefined();
+
     await fs.rm(dataDir, { recursive: true, force: true });
   });
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
+import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CognitiveMapCanvas } from '@/components/chat/a2ui/cogmap/CognitiveMapCanvas';
@@ -10,78 +11,176 @@ import type {
   CogMapPacing,
 } from '@/components/chat/a2ui/cogmap/types';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { startCogMapSideSession } from '@/lib/cogmapSideSession';
 import { useI18n } from '@/lib/i18n';
+import type { Session } from '@/lib/opencode/model';
+import { getCogMapOriginalSessionID, getCogMapSessionID } from '@/lib/sessionCogMapMetadata';
 import { cn } from '@/lib/utils';
-import { dispatchCogMapLaddering, useCogMapStore } from '@/stores/useCogMapStore';
+import { getZoneView, type ContextZone } from '@/lib/workspace/zones';
+import {
+  cogMapFreshKey,
+  dispatchCogMapHandoff,
+  dispatchCogMapLaddering,
+  dispatchCogMapPrompt,
+  useCogMapStore,
+} from '@/stores/useCogMapStore';
+import { normalizeContextPanelDirectoryKey } from '@/stores/ui/contextTabs';
+import { useUIStore } from '@/stores/useUIStore';
+import { findLiveSession } from '@/sync/live-aggregate';
+import { useSessionStatus } from '@/sync/session-request-hooks';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useSyncRuntime } from '@/sync/sync-context';
 
 interface CognitiveMapViewProps {
   visible?: boolean;
+  zone?: ContextZone;
 }
 
-export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = true }) => {
+function useLiveSession(sessionId: string | null): Session | undefined {
+  const { childStores } = useSyncRuntime();
+  const getSnapshot = React.useCallback(() => {
+    if (!sessionId) return undefined;
+    const states = Array.from(childStores.children.values(), (store) => store.getState());
+    return findLiveSession(states, sessionId);
+  }, [childStores, sessionId]);
+  const subscribe = React.useCallback(
+    (notify: () => void) => childStores.subscribeAllSelected((state) => state.session, notify),
+    [childStores],
+  );
+  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/**
+ * Cognitive Map panel. Maps are built in a hidden side session forked from the current
+ * chat, so the main chat never sees laddering loops; "Back to chat" hands one compact
+ * DSL snapshot to the main chat.
+ */
+export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = true, zone = 'right' }) => {
   const { t } = useI18n();
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
+  const setCurrentSession = useSessionUIStore((state) => state.setCurrentSession);
   const effectiveDirectory = useEffectiveDirectory() ?? '';
+  const currentSession = useLiveSession(currentSessionId);
 
-  const sessionState = useCogMapStore((state) => (currentSessionId ? state.sessions[currentSessionId] : undefined));
-  const selectedMapId = useCogMapStore((state) => (currentSessionId ? state.selectedMapIdBySession[currentSessionId] : null));
+  // Viewing the side session itself (via "Side chat") keeps the same panel working.
+  const viewingSideSession = Boolean(getCogMapOriginalSessionID(currentSession));
+  const parentSessionId = viewingSideSession ? getCogMapOriginalSessionID(currentSession) : currentSessionId;
+  const linkedSideSessionId = viewingSideSession ? currentSessionId : getCogMapSessionID(currentSession);
+
+  const sideSessionId = linkedSideSessionId;
+  const sideState = useCogMapStore((state) => (sideSessionId ? state.sessions[sideSessionId] : undefined));
+  const parentState = useCogMapStore((state) => (parentSessionId ? state.sessions[parentSessionId] : undefined));
+  const selectedMapId = useCogMapStore((state) => (sideSessionId ? state.selectedMapIdBySession[sideSessionId] : null));
   const lastSyncedByKey = useCogMapStore((state) => state.lastSyncedByKey);
-  const draftModeActive = useCogMapStore((state) => state.draftModeActive);
-  const draftPacing = useCogMapStore((state) => state.draftPacing);
+  const starting = useCogMapStore((state) => (parentSessionId ? Boolean(state.startingByParent[parentSessionId]) : false));
+  const startPacing = useCogMapStore((state) => state.startPacing);
+  const setStartPacing = useCogMapStore((state) => state.setStartPacing);
   const fetchSessionMaps = useCogMapStore((state) => state.fetchSessionMaps);
   const mutateMap = useCogMapStore((state) => state.mutateMap);
   const setSessionMode = useCogMapStore((state) => state.setSessionMode);
-  const setDraftMode = useCogMapStore((state) => state.setDraftMode);
   const setSelectedMapId = useCogMapStore((state) => state.setSelectedMapId);
+  const freshByKey = useCogMapStore((state) => state.freshByKey);
+  const acknowledgeFreshNode = useCogMapStore((state) => state.acknowledgeFreshNode);
+  const acknowledgeFreshEdge = useCogMapStore((state) => state.acknowledgeFreshEdge);
+  const sideStatus = useSessionStatus(sideSessionId ?? '');
+  const agentBusy = sideStatus?.type === 'busy' || sideStatus?.type === 'retry';
+
+  const directoryKey = React.useMemo(
+    () => (effectiveDirectory ? normalizeContextPanelDirectoryKey(effectiveDirectory) : ''),
+    [effectiveDirectory],
+  );
+  const expanded = useUIStore((state) => {
+    const panel = directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined;
+    return panel ? getZoneView(panel, zone).expanded : false;
+  });
+  const toggleContextPanelExpanded = useUIStore((state) => state.toggleContextPanelExpanded);
 
   const [creating, setCreating] = React.useState(false);
   const [newMapTitle, setNewMapTitle] = React.useState('');
+  const [prompt, setPrompt] = React.useState('');
+  const [handoffSent, setHandoffSent] = React.useState(false);
 
   React.useEffect(() => {
-    if (!visible || !currentSessionId) return;
-    void fetchSessionMaps(currentSessionId);
-  }, [currentSessionId, fetchSessionMaps, visible]);
+    if (!visible || !sideSessionId) return;
+    void fetchSessionMaps(sideSessionId);
+  }, [fetchSessionMaps, sideSessionId, visible]);
+
+  // Cognitive Map Mode belongs to side sessions only. A main chat that still carries the
+  // mode from the old composer toggle gets it switched off so its guidance entry goes away.
+  React.useEffect(() => {
+    if (!visible || !parentSessionId || viewingSideSession) return;
+    void fetchSessionMaps(parentSessionId);
+  }, [fetchSessionMaps, parentSessionId, viewingSideSession, visible]);
+  React.useEffect(() => {
+    if (!parentSessionId || !parentState?.modeActive) return;
+    void setSessionMode(parentSessionId, { active: false, directory: effectiveDirectory || null });
+  }, [effectiveDirectory, parentSessionId, parentState?.modeActive, setSessionMode]);
+
+  // Full width means the whole window: the session sidebar folds away while the map is
+  // expanded and comes back when it collapses.
+  const foldedSidebarRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!visible) return;
+    const ui = useUIStore.getState();
+    if (expanded && ui.isSidebarOpen) {
+      foldedSidebarRef.current = true;
+      ui.setSidebarOpen(false);
+    } else if (!expanded && foldedSidebarRef.current) {
+      foldedSidebarRef.current = false;
+      ui.setSidebarOpen(true);
+    }
+  }, [expanded, visible]);
 
   const maps = React.useMemo(() => {
-    const record = sessionState?.maps ?? {};
+    const record = sideState?.maps ?? {};
     return Object.values(record).sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [sessionState?.maps]);
+  }, [sideState?.maps]);
 
   const activeMap = React.useMemo(() => {
     if (maps.length === 0) return null;
-    if (selectedMapId && sessionState?.maps[selectedMapId]) return sessionState.maps[selectedMapId];
-    if (sessionState?.activeMapId && sessionState.maps[sessionState.activeMapId]) {
-      return sessionState.maps[sessionState.activeMapId];
+    if (selectedMapId && sideState?.maps[selectedMapId]) return sideState.maps[selectedMapId];
+    if (sideState?.activeMapId && sideState.maps[sideState.activeMapId]) {
+      return sideState.maps[sideState.activeMapId];
     }
     return maps[0] ?? null;
-  }, [maps, selectedMapId, sessionState?.activeMapId, sessionState?.maps]);
+  }, [maps, selectedMapId, sideState?.activeMapId, sideState?.maps]);
+
+  React.useEffect(() => {
+    setHandoffSent(false);
+  }, [activeMap?.rev]);
 
   const hasUnsyncedEdits = React.useMemo(() => {
-    if (!currentSessionId || !activeMap) return false;
-    const synced = lastSyncedByKey[`${currentSessionId}\u0000${activeMap.id}`];
-    if (!synced) return activeMap.nodes.length > 0;
+    if (!sideSessionId || !activeMap) return false;
+    const synced = lastSyncedByKey[`${sideSessionId}\u0000${activeMap.id}`];
+    if (!synced) return false;
     return synced.rev !== activeMap.rev;
-  }, [activeMap, currentSessionId, lastSyncedByKey]);
+  }, [activeMap, lastSyncedByKey, sideSessionId]);
 
-  const modeActive = currentSessionId ? Boolean(sessionState?.modeActive) : draftModeActive;
-  const pacing: CogMapPacing = currentSessionId ? (sessionState?.pacing ?? 'collab') : draftPacing;
+  const pacing: CogMapPacing = sideState?.pacing ?? startPacing;
+
+  const handleStart = React.useCallback(async (options?: { replace?: boolean }) => {
+    if (!parentSessionId || !effectiveDirectory) return;
+    if (options?.replace && !window.confirm(t('chat.cogmap.view.restartConfirm'))) return;
+    try {
+      await startCogMapSideSession({ parentSessionId, directory: effectiveDirectory, pacing: startPacing });
+      if (viewingSideSession) void setCurrentSession(parentSessionId);
+    } catch (error) {
+      console.error('[cogmap] failed to start side session', error);
+      toast.error(t('chat.cogmap.view.startFailed'));
+    }
+  }, [effectiveDirectory, parentSessionId, setCurrentSession, startPacing, t, viewingSideSession]);
 
   const handleCreateMap = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!currentSessionId) return;
+    if (!sideSessionId) return;
     const title = newMapTitle.trim() || 'Cognitive Map';
     const created = await mutateMap(
-      currentSessionId,
-      {
-        title,
-        pacing,
-        addNodes: [{ label: title, role: 'goal' }],
-      },
+      sideSessionId,
+      { title, pacing, addNodes: [{ label: title, role: 'goal' }] },
       effectiveDirectory || null,
     );
     if (created) {
-      setSelectedMapId(currentSessionId, created.id);
+      setSelectedMapId(sideSessionId, created.id);
       setNewMapTitle('');
       setCreating(false);
     }
@@ -89,61 +188,128 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
 
   const handleMutate = React.useCallback(
     async (payload: CogMapMutationPayload) => {
-      if (!currentSessionId || !activeMap) return;
-      await mutateMap(
-        currentSessionId,
-        { ...payload, mapId: activeMap.id },
-        effectiveDirectory || null,
-      );
+      if (!sideSessionId || !activeMap) return;
+      await mutateMap(sideSessionId, { ...payload, mapId: activeMap.id }, effectiveDirectory || null);
     },
-    [activeMap, currentSessionId, effectiveDirectory, mutateMap],
+    [activeMap, effectiveDirectory, mutateMap, sideSessionId],
   );
 
   const handleLadder = React.useCallback(
     async (intent: CogMapLadderingIntent, node: CogMapNode) => {
-      if (!currentSessionId || !effectiveDirectory || !activeMap) return;
+      if (!sideSessionId || !effectiveDirectory || !activeMap) return;
       await dispatchCogMapLaddering({
-        sessionId: currentSessionId,
+        sessionId: sideSessionId,
         directory: effectiveDirectory,
         mapId: activeMap.id,
         node,
         intent,
-      });
+      }).catch(() => toast.error(t('chat.cogmap.view.sendFailed')));
     },
-    [activeMap, currentSessionId, effectiveDirectory],
+    [activeMap, effectiveDirectory, sideSessionId, t],
   );
 
   const handlePacingChange = React.useCallback(
     (nextPacing: CogMapPacing) => {
-      if (!currentSessionId) {
-        setDraftMode(true, nextPacing);
-        return;
-      }
-      void setSessionMode(currentSessionId, {
+      setStartPacing(nextPacing);
+      if (!sideSessionId) return;
+      void setSessionMode(sideSessionId, {
         active: true,
         pacing: nextPacing,
         activeMapId: activeMap?.id ?? null,
         directory: effectiveDirectory || null,
       });
     },
-    [activeMap?.id, currentSessionId, effectiveDirectory, setDraftMode, setSessionMode],
+    [activeMap?.id, effectiveDirectory, setSessionMode, setStartPacing, sideSessionId],
   );
 
-  const handleEnableMode = React.useCallback(() => {
-    if (!currentSessionId) {
-      setDraftMode(true, draftPacing);
+  const handlePrompt = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = prompt.trim();
+    if (!text || !sideSessionId || !effectiveDirectory) return;
+    setPrompt('');
+    await dispatchCogMapPrompt({
+      sessionId: sideSessionId,
+      directory: effectiveDirectory,
+      mapId: activeMap?.id ?? null,
+      text,
+    }).catch(() => {
+      setPrompt(text);
+      toast.error(t('chat.cogmap.view.sendFailed'));
+    });
+  };
+
+  const handleBackToChat = React.useCallback(async () => {
+    if (!parentSessionId || !effectiveDirectory || !activeMap) return;
+    try {
+      await dispatchCogMapHandoff({ parentSessionId, directory: effectiveDirectory, map: activeMap });
+      setHandoffSent(true);
+    } catch (error) {
+      console.error('[cogmap] hand-off to main chat failed', error);
+      toast.error(t('chat.cogmap.view.sendFailed'));
       return;
     }
-    void setSessionMode(currentSessionId, {
-      active: true,
-      pacing,
-      directory: effectiveDirectory || null,
-    });
-  }, [currentSessionId, draftPacing, effectiveDirectory, pacing, setDraftMode, setSessionMode]);
+    if (viewingSideSession) void setCurrentSession(parentSessionId);
+    if (expanded && directoryKey) toggleContextPanelExpanded(directoryKey, zone);
+  }, [activeMap, directoryKey, effectiveDirectory, expanded, parentSessionId, setCurrentSession, t, toggleContextPanelExpanded, viewingSideSession, zone]);
+
+  const handleToggleExpanded = React.useCallback(() => {
+    if (directoryKey) toggleContextPanelExpanded(directoryKey, zone);
+  }, [directoryKey, toggleContextPanelExpanded, zone]);
+
+  const handleToggleSideChat = React.useCallback(() => {
+    if (viewingSideSession) {
+      if (parentSessionId) void setCurrentSession(parentSessionId);
+    } else if (sideSessionId) {
+      void setCurrentSession(sideSessionId);
+    }
+  }, [parentSessionId, setCurrentSession, sideSessionId, viewingSideSession]);
+
+  const pacingToggle = (
+    <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5 typography-micro">
+      {(['auto', 'collab'] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={pacing === value}
+          onClick={() => handlePacingChange(value)}
+          className={cn(
+            'rounded px-2 py-0.5 transition-colors',
+            pacing === value ? 'bg-[var(--primary)]/15 font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {value === 'auto' ? t('chat.cogmap.pacing.auto') : t('chat.cogmap.pacing.collab')}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!sideSessionId) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+        <Icon name="brain" className="size-10 text-muted-foreground/50" />
+        <div className="typography-ui-header text-foreground">{t('chat.cogmap.view.startTitle')}</div>
+        <p className="max-w-sm typography-micro text-muted-foreground">{t('chat.cogmap.view.startDescription')}</p>
+        {parentSessionId ? (
+          <>
+            <div className="flex items-center gap-2 typography-micro text-muted-foreground">
+              <span>{t('chat.cogmap.view.pacingLabel')}</span>
+              {pacingToggle}
+            </div>
+            <Button type="button" size="sm" disabled={starting || !effectiveDirectory} onClick={() => void handleStart()}>
+              <Icon name={starting ? 'loader-4' : 'brain'} className={cn('size-3.5', starting && 'animate-spin')} />
+              {starting ? t('chat.cogmap.view.starting') : t('chat.cogmap.view.start')}
+            </Button>
+          </>
+        ) : (
+          <p className="typography-micro text-muted-foreground">{t('chat.cogmap.view.noSession')}</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {/* Top strip: map switcher, mode indicator, and zero-token "+ New map" trigger */}
+      {/* Top strip: map switcher and side-session controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {maps.map((map) => {
@@ -152,9 +318,7 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
               <button
                 key={map.id}
                 type="button"
-                onClick={() => {
-                  if (currentSessionId) setSelectedMapId(currentSessionId, map.id);
-                }}
+                onClick={() => setSelectedMapId(sideSessionId, map.id)}
                 className={cn(
                   'shrink-0 rounded-md border px-2 py-1 typography-micro font-medium transition-colors',
                   isSelected
@@ -167,21 +331,15 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
               </button>
             );
           })}
-          {currentSessionId && !creating && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="shrink-0"
-              onClick={() => setCreating(true)}
-            >
+          {!creating && (
+            <Button type="button" size="xs" variant="ghost" className="shrink-0" onClick={() => setCreating(true)}>
               <Icon name="add" className="size-3.5" />
               {t('chat.cogmap.view.newMap')}
             </Button>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {hasUnsyncedEdits && (
             <span
               className="inline-flex items-center gap-1 rounded-full bg-[var(--status-info-background)] px-2 py-0.5 typography-micro text-[var(--status-info)]"
@@ -191,33 +349,42 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
               Delta
             </span>
           )}
-          <button
+          {agentBusy && <Icon name="loader-4" className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
+          <Button
             type="button"
-            onClick={() => {
-              if (!currentSessionId) {
-                setDraftMode(!draftModeActive);
-                return;
-              }
-              void setSessionMode(currentSessionId, {
-                active: !modeActive,
-                pacing,
-                directory: effectiveDirectory || null,
-              });
-            }}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 typography-micro font-medium transition-colors',
-              modeActive
-                ? 'border-[var(--status-info)]/40 bg-[var(--status-info-background)] text-[var(--status-info)]'
-                : 'border-border text-muted-foreground hover:text-foreground',
-            )}
+            size="xs"
+            variant={viewingSideSession ? 'default' : 'ghost'}
+            onClick={handleToggleSideChat}
+            title={t('chat.cogmap.view.openSideChatHint')}
           >
-            <Icon name="brain" className="size-3.5" />
-            {modeActive ? (pacing === 'auto' ? t('chat.cogmap.pacing.auto') : t('chat.cogmap.pacing.collab')) : 'Mode off'}
-          </button>
+            <Icon name="chat-3" className="size-3.5" />
+            {t('chat.cogmap.view.openSideChat')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={starting}
+            onClick={() => void handleStart({ replace: true })}
+            title={t('chat.cogmap.view.restartHint')}
+          >
+            <Icon name={starting ? 'loader-4' : 'refresh'} className={cn('size-3.5', starting && 'animate-spin')} />
+            {t('chat.cogmap.view.restart')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            disabled={!activeMap || activeMap.nodes.length === 0}
+            onClick={() => void handleBackToChat()}
+            title={t('chat.cogmap.view.backToChatHint')}
+          >
+            <Icon name={handoffSent ? 'check' : 'corner-down-left'} className="size-3.5" />
+            {handoffSent ? t('chat.cogmap.view.sent') : t('chat.cogmap.view.backToChat')}
+          </Button>
         </div>
       </div>
 
-      {creating && currentSessionId && (
+      {creating && (
         <form onSubmit={handleCreateMap} className="flex items-center gap-2 border-b border-border bg-muted/20 px-3 py-2">
           <Input
             value={newMapTitle}
@@ -226,11 +393,9 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
             className="h-7 flex-1 text-xs"
             autoFocus
           />
-          <Button type="submit" size="xs">
-            Create
-          </Button>
+          <Button type="submit" size="xs">{t('chat.cogmap.view.create')}</Button>
           <Button type="button" size="xs" variant="ghost" onClick={() => setCreating(false)}>
-            Cancel
+            {t('chat.cogmap.view.cancel')}
           </Button>
         </form>
       )}
@@ -245,36 +410,39 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
             nodes={activeMap.nodes}
             edges={activeMap.edges}
             focusNodeId={activeMap.focusNodeId ?? null}
-            compact={false}
+            loopTitles={activeMap.loopTitles}
+            loopNotes={activeMap.loopNotes}
+            freshNodeIds={freshByKey[cogMapFreshKey(sideSessionId, activeMap.id)]?.nodes}
+            freshEdgeIds={freshByKey[cogMapFreshKey(sideSessionId, activeMap.id)]?.edges}
+            onAcknowledgeNode={(nodeId) => acknowledgeFreshNode(sideSessionId, activeMap.id, nodeId)}
+            onAcknowledgeEdge={(edgeId) => acknowledgeFreshEdge(sideSessionId, activeMap.id, edgeId)}
             editable
             onMutate={handleMutate}
             onLadder={handleLadder}
             onPacingChange={handlePacingChange}
+            expanded={expanded}
+            onToggleExpanded={directoryKey ? handleToggleExpanded : undefined}
           />
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Icon name="brain" className="size-10 text-muted-foreground/50" />
-          <div className="typography-ui-header text-foreground">{t('chat.cogmap.view.emptyTitle')}</div>
-          <p className="max-w-sm typography-micro text-muted-foreground">
-            {t('chat.cogmap.view.emptyDescription')}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {!modeActive && (
-              <Button type="button" size="sm" onClick={handleEnableMode}>
-                <Icon name="brain" className="size-3.5" />
-                {t('chat.cogmap.view.enableMode')}
-              </Button>
-            )}
-            {currentSessionId && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setCreating(true)}>
-                <Icon name="add" className="size-3.5" />
-                {t('chat.cogmap.view.createBlank')}
-              </Button>
-            )}
-          </div>
+          <Icon name="loader-4" className="size-8 animate-spin text-muted-foreground/60" />
+          <p className="max-w-sm typography-micro text-muted-foreground">{t('chat.cogmap.view.building')}</p>
         </div>
       )}
+
+      <form onSubmit={(event) => void handlePrompt(event)} className="flex items-center gap-2 border-t border-border px-3 py-2">
+        <Input
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          placeholder={t('chat.cogmap.view.promptPlaceholder')}
+          className="h-8 flex-1 text-xs"
+        />
+        <Button type="submit" size="xs" disabled={!prompt.trim()}>
+          <Icon name="send-plane" className="size-3.5" />
+          {t('chat.cogmap.view.send')}
+        </Button>
+      </form>
     </div>
   );
 };

@@ -205,39 +205,20 @@ describe('A2UI protocol parser & reactive data engine', () => {
     expect(parsed.surface.components.get('notes')?.component).toBe('Callout');
   });
 
-  test('accepts CognitiveMap component in A2UI catalog', () => {
-    const payload = JSON.stringify([
-      { createSurface: { surfaceId: 'cm1', title: 'Strategy Map' } },
-      {
-        updateComponents: {
-          surfaceId: 'cm1',
-          components: [
-            { id: 'root', component: 'CognitiveMap', mapId: 'm1', title: 'Supply Chain', focus: 'n2' },
-          ],
-        },
-      },
-    ]);
-    const parsed = parseA2uiMessages(payload, true);
-    expect(parsed.kind).toBe('ready');
-    if (parsed.kind !== 'ready') return;
-    expect(parsed.surface.components.get('root')?.component).toBe('CognitiveMap');
-    expect(parsed.surface.components.get('root')?.mapId).toBe('m1');
-  });
-
   test('promotes standalone single-component shorthand into a ready surface', () => {
-    // Regression: agents embedding `{"id":"cm","component":"CognitiveMap","mapId":"m1"}` directly inside ```a2ui.
-    const singleWithId = '{"id":"cm","component":"CognitiveMap","mapId":"m1"}';
+    // Regression: agents embedding a single component object directly inside ```a2ui.
+    const singleWithId = '{"id":"cm","component":"Callout","text":"m1"}';
     const parsedWithId = parseA2uiMessages(singleWithId, true);
     expect(parsedWithId.kind).toBe('ready');
     if (parsedWithId.kind !== 'ready') return;
     expect(parsedWithId.surface.rootId).toBe('cm');
-    expect(parsedWithId.surface.components.get('cm')?.mapId).toBe('m1');
+    expect(parsedWithId.surface.components.get('cm')?.text).toBe('m1');
 
-    const singleWithoutId = '{"component":"CognitiveMap","mapId":"m2"}';
+    const singleWithoutId = '{"component":"Callout","text":"m2"}';
     const parsedWithoutId = parseA2uiMessages(singleWithoutId, true);
     expect(parsedWithoutId.kind).toBe('ready');
     if (parsedWithoutId.kind !== 'ready') return;
     expect(parsedWithoutId.surface.rootId).toBe('root');
-    expect(parsedWithoutId.surface.components.get('root')?.mapId).toBe('m2');
+    expect(parsedWithoutId.surface.components.get('root')?.text).toBe('m2');
   });
 });

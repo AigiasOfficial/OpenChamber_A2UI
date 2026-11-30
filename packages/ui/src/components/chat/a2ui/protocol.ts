@@ -58,7 +58,6 @@ const A2UI_COMPONENT_TYPES = [
   'LineChart',
   'BarChart',
   'QuestionBatch',
-  'CognitiveMap',
 ] as const;
 
 const KNOWN_COMPONENT_TYPES = new Set<string>(A2UI_COMPONENT_TYPES);
@@ -677,7 +676,7 @@ export function parseA2uiMessages(source: string, complete: boolean): A2uiParseR
   items.forEach((raw, index) => {
     const parsed = a2uiMessageSchema.safeParse(raw);
     if (!parsed.success) {
-      // Recover standalone single-component shorthand (e.g. `{"id":"cm","component":"CognitiveMap","mapId":"m1"}`)
+      // Recover standalone single-component shorthand (e.g. `{"id":"note","component":"Callout","text":"..."}`)
       // and stray top-level component objects emitted after updateComponents closed early.
       const normalizedRaw = isPlainObject(raw) && typeof raw.component === 'string' && typeof raw.id !== 'string'
         ? { ...raw, id: 'root' }
