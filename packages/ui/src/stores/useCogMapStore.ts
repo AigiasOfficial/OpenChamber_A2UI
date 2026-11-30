@@ -40,9 +40,17 @@ interface CogMapStoreState {
   startingByParent: Record<string, boolean>;
   // Pacing chosen in the panel before a side session exists.
   startPacing: CogMapPacing;
+  // "New" marks per map, the last revision they were computed for, and whether the next
+  // change starts a new round (after a user edit or an instruction to the agent).
+  freshByKey: Record<string, CogMapFreshMarks>;
+  freshRevByKey: Record<string, number>;
+  freshResetByKey: Record<string, boolean>;
 
   setStarting: (parentSessionId: string, starting: boolean) => void;
   setStartPacing: (pacing: CogMapPacing) => void;
+  markFreshRoundStart: (sessionId: string) => void;
+  acknowledgeFreshNode: (sessionId: string, mapId: string, nodeId: string) => void;
+  acknowledgeFreshEdge: (sessionId: string, mapId: string, edgeId: string) => void;
   setSelectedMapId: (sessionId: string, mapId: string | null) => void;
 
   fetchSessionMaps: (sessionId: string) => Promise<CogMapSessionState | null>;
@@ -60,12 +68,74 @@ interface CogMapStoreState {
 }
 
 const syncKey = (sessionId: string, mapId: string) => `${sessionId}\u0000${mapId}`;
+export const cogMapFreshKey = syncKey;
+
+/** Nodes and edges added or changed by the latest change round, shown with a gold glow until clicked. */
+export interface CogMapFreshMarks {
+  nodes: string[];
+  edges: string[];
+}
+
+const EMPTY_FRESH: CogMapFreshMarks = { nodes: [], edges: [] };
+
+function diffFresh(prev: CognitiveMap | undefined, next: CognitiveMap): CogMapFreshMarks {
+  if (!prev) {
+    // A brand-new map is new as a whole; a map we simply had not loaded yet is not.
+    return next.rev === 1
+      ? { nodes: next.nodes.map((node) => node.id), edges: next.edges.map((edge) => edge.id) }
+      : EMPTY_FRESH;
+  }
+  const prevNodes = new Map(prev.nodes.map((node) => [node.id, node]));
+  const prevEdges = new Map(prev.edges.map((edge) => [edge.id, edge]));
+  const nodes = next.nodes.filter((node) => {
+    const before = prevNodes.get(node.id);
+    return !before || before.label !== node.label || before.pole !== node.pole || before.role !== node.role || before.note !== node.note;
+  }).map((node) => node.id);
+  const edges = next.edges.filter((edge) => {
+    const before = prevEdges.get(edge.id);
+    return !before || before.from !== edge.from || before.to !== edge.to || before.sign !== edge.sign || before.label !== edge.label;
+  }).map((edge) => edge.id);
+  return { nodes, edges };
+}
 
 const cloneMap = (map: CognitiveMap): CognitiveMap => ({
   ...map,
   nodes: map.nodes.map((node) => ({ ...node })),
   edges: map.edges.map((edge) => ({ ...edge })),
 });
+
+/**
+ * Folds one map revision into the "new" marks. A user edit, or the first agent change after
+ * a user edit or instruction, starts a new round (marks replaced); further agent changes in
+ * the same round add to the marks.
+ */
+function foldFresh(
+  state: CogMapStoreState,
+  sessionId: string,
+  prev: CognitiveMap | undefined,
+  next: CognitiveMap,
+  author: CogMapAuthor,
+): Partial<CogMapStoreState> {
+  const key = syncKey(sessionId, next.id);
+  if ((state.freshRevByKey[key] ?? 0) >= next.rev) return {};
+  const wildcard = syncKey(sessionId, '*');
+  const reset = author === 'user' || state.freshResetByKey[key] !== false || state.freshResetByKey[wildcard] === true;
+  const diff = diffFresh(prev, next);
+  const current = reset ? EMPTY_FRESH : (state.freshByKey[key] ?? EMPTY_FRESH);
+  const liveNodes = new Set(next.nodes.map((node) => node.id));
+  const liveEdges = new Set(next.edges.map((edge) => edge.id));
+  const marks: CogMapFreshMarks = {
+    nodes: [...new Set([...current.nodes, ...diff.nodes])].filter((id) => liveNodes.has(id)),
+    edges: [...new Set([...current.edges, ...diff.edges])].filter((id) => liveEdges.has(id)),
+  };
+  const resetFlags = { ...state.freshResetByKey, [key]: author === 'user' };
+  if (author !== 'user') delete resetFlags[wildcard];
+  return {
+    freshByKey: { ...state.freshByKey, [key]: marks },
+    freshRevByKey: { ...state.freshRevByKey, [key]: next.rev },
+    freshResetByKey: resetFlags,
+  };
+}
 
 export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
   sessions: {},
@@ -74,6 +144,9 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
   selectedMapIdBySession: {},
   startingByParent: {},
   startPacing: 'collab',
+  freshByKey: {},
+  freshRevByKey: {},
+  freshResetByKey: {},
 
   setStarting: (parentSessionId, starting) =>
     set((state) => {
@@ -84,6 +157,39 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
     }),
 
   setStartPacing: (pacing) => set({ startPacing: pacing }),
+
+  markFreshRoundStart: (sessionId) =>
+    set((state) => {
+      const maps = state.sessions[sessionId]?.maps ?? {};
+      const next = { ...state.freshResetByKey };
+      for (const mapId of Object.keys(maps)) next[syncKey(sessionId, mapId)] = true;
+      next[syncKey(sessionId, '*')] = true;
+      return { freshResetByKey: next };
+    }),
+
+  acknowledgeFreshNode: (sessionId, mapId, nodeId) =>
+    set((state) => {
+      const key = syncKey(sessionId, mapId);
+      const marks = state.freshByKey[key];
+      if (!marks) return state;
+      const map = state.sessions[sessionId]?.maps[mapId];
+      const incident = new Set((map?.edges ?? []).filter((edge) => edge.from === nodeId || edge.to === nodeId).map((edge) => edge.id));
+      if (!marks.nodes.includes(nodeId) && !marks.edges.some((id) => incident.has(id))) return state;
+      return {
+        freshByKey: {
+          ...state.freshByKey,
+          [key]: { nodes: marks.nodes.filter((id) => id !== nodeId), edges: marks.edges.filter((id) => !incident.has(id)) },
+        },
+      };
+    }),
+
+  acknowledgeFreshEdge: (sessionId, mapId, edgeId) =>
+    set((state) => {
+      const key = syncKey(sessionId, mapId);
+      const marks = state.freshByKey[key];
+      if (!marks?.edges.includes(edgeId)) return state;
+      return { freshByKey: { ...state.freshByKey, [key]: { ...marks, edges: marks.edges.filter((id) => id !== edgeId) } } };
+    }),
 
   setSelectedMapId: (sessionId, mapId) =>
     set((state) => ({
@@ -135,6 +241,7 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
       const result = (await response.json()) as { map: CognitiveMap; state: CogMapSessionState };
       if (result?.state && result?.map) {
         set((state) => ({
+          ...foldFresh(state, cleanId, state.sessions[cleanId]?.maps[result.map.id], result.map, 'user'),
           sessions: { ...state.sessions, [cleanId]: result.state },
           selectedMapIdBySession: { ...state.selectedMapIdBySession, [cleanId]: result.map.id },
         }));
@@ -215,6 +322,7 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
         nextSynced[syncKey(event.sessionId, event.map.id)] = cloneMap(event.map);
       }
       return {
+        ...foldFresh(state, event.sessionId, existing.maps[event.map.id], event.map, event.author),
         sessions: { ...state.sessions, [event.sessionId]: nextSession },
         lastSyncedByKey: nextSynced,
       };
@@ -297,6 +405,7 @@ export async function dispatchCogMapStart(params: {
     'Use the language of this conversation for the map and your reply.',
     '</cogmap-start>',
   ].join('\n');
+  useCogMapStore.getState().markFreshRoundStart(sessionId);
   await opencodeClient.resumeWithSyntheticInput({
     runtimeKey: getRuntimeKey(),
     id: ascendingId('msg'),
@@ -331,6 +440,7 @@ export async function dispatchCogMapLaddering(params: {
   ];
   if (userDelta) lines.unshift(userDelta);
 
+  useCogMapStore.getState().markFreshRoundStart(sessionId);
   await opencodeClient.resumeWithSyntheticInput({
     runtimeKey: getRuntimeKey(),
     id: ascendingId('msg'),
@@ -362,6 +472,7 @@ export async function dispatchCogMapPrompt(params: {
     '</cogmap-prompt>',
   ];
   if (userDelta) lines.unshift(userDelta);
+  useCogMapStore.getState().markFreshRoundStart(sessionId);
   await opencodeClient.resumeWithSyntheticInput({
     runtimeKey: getRuntimeKey(),
     id: ascendingId('msg'),

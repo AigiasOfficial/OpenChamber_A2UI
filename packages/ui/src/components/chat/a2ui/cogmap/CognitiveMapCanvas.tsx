@@ -30,6 +30,11 @@ export interface CognitiveMapCanvasProps {
   focusNodeId?: string | null;
   loopTitles?: Record<string, string>;
   loopNotes?: Record<string, string>;
+  /** Nodes and edges from the latest change round; they glow gold until clicked. */
+  freshNodeIds?: readonly string[];
+  freshEdgeIds?: readonly string[];
+  onAcknowledgeNode?: (nodeId: string) => void;
+  onAcknowledgeEdge?: (edgeId: string) => void;
   editable?: boolean;
   disabled?: boolean;
   onMutate?: (payload: CogMapMutationPayload) => Promise<void> | void;
@@ -72,6 +77,10 @@ function clampZoom(z: number): number {
   return Math.max(0.2, Math.min(2.5, Math.round(z * 1000) / 1000));
 }
 
+/** Gold glow for nodes and edges that the latest change added or changed. */
+const FRESH_GOLD = '#e8b923';
+const FRESH_NODE_SHADOW = '0 0 0 1.5px rgba(232, 185, 35, 0.95), 0 0 14px 4px rgba(232, 185, 35, 0.5)';
+
 const SIGN_MEANING: Record<CogMapEdgeSign, string> = {
   '+': 'promotes / leads to',
   '-': 'inhibits / reduces',
@@ -92,6 +101,10 @@ export function CognitiveMapCanvas({
   focusNodeId = null,
   loopTitles,
   loopNotes,
+  freshNodeIds,
+  freshEdgeIds,
+  onAcknowledgeNode,
+  onAcknowledgeEdge,
   editable = false,
   disabled = false,
   onMutate,
@@ -109,13 +122,21 @@ export function CognitiveMapCanvas({
   const [selectedEdgeId, setSelectedEdgeId] = React.useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = React.useState<string | null>(null);
   const [selectedLoopKey, setSelectedLoopKey] = React.useState<string | null>(null);
+  const freshNodes = React.useMemo(() => new Set(freshNodeIds ?? []), [freshNodeIds]);
+  const freshEdges = React.useMemo(() => new Set(freshEdgeIds ?? []), [freshEdgeIds]);
   // Node, edge and loop selection are mutually exclusive: picking one clears the others.
   const setSelectedId = React.useCallback((next: React.SetStateAction<string | null>) => {
     setSelectedEdgeId(null);
     setSelectedLoopKey(null);
     setSelectedIdState(next);
   }, []);
-  const selectEdge = React.useCallback((edgeId: string | null) => {
+  // Selection by the user (not by the agent's focus) clears the node's "new" glow and its links'.
+  const selectNodeByUser = React.useCallback((nodeId: string) => {
+    onAcknowledgeNode?.(nodeId);
+    setSelectedId(nodeId);
+  }, [onAcknowledgeNode, setSelectedId]);
+    const selectEdge = React.useCallback((edgeId: string | null) => {
+    if (edgeId) onAcknowledgeEdge?.(edgeId);
     setSelectedIdState(null);
     setSelectedLoopKey(null);
     setSelectedEdgeId((prev) => (edgeId !== null && prev === edgeId ? null : edgeId));
@@ -480,7 +501,7 @@ export function CognitiveMapCanvas({
           <button
             key={id}
             type="button"
-            onClick={() => setSelectedId(id)}
+            onClick={() => selectNodeByUser(id)}
             className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
           >
             <span className="font-mono text-[10px] text-muted-foreground">{id}</span>{' '}
@@ -508,7 +529,7 @@ export function CognitiveMapCanvas({
       </div>
       <button
         type="button"
-        onClick={() => setSelectedId(selectedEdge.from)}
+        onClick={() => selectNodeByUser(selectedEdge.from)}
         className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
       >
         <span className="font-mono text-[10px] text-muted-foreground">{selectedEdge.from}</span>{' '}
@@ -519,7 +540,7 @@ export function CognitiveMapCanvas({
       </div>
       <button
         type="button"
-        onClick={() => setSelectedId(selectedEdge.to)}
+        onClick={() => selectNodeByUser(selectedEdge.to)}
         className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
       >
         <span className="font-mono text-[10px] text-muted-foreground">{selectedEdge.to}</span>{' '}
@@ -859,6 +880,10 @@ export function CognitiveMapCanvas({
                       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill={edgeStrokeColor(sign)} />
                     </marker>
                   ))}
+                  {/* User-space region: straight links have a zero-width bounding box. */}
+                  <filter id={`${markerPrefix}-fresh-glow`} filterUnits="userSpaceOnUse" x="-5000" y="-5000" width="20000" height="20000">
+                    <feGaussianBlur stdDeviation="2.2" />
+                  </filter>
                 </defs>
 
                 {layout.edges.map(({ edge, path, midX, midY, isFeedback }) => {
@@ -873,6 +898,18 @@ export function CognitiveMapCanvas({
                   };
                   return (
                     <g key={edge.id} opacity={dimmed ? 0.16 : isActive ? 1 : 0.92}>
+                      {freshEdges.has(edge.id) && (
+                        <path
+                          d={path}
+                          data-cogmap-fresh="true"
+                          fill="none"
+                          stroke={FRESH_GOLD}
+                          strokeOpacity={0.55}
+                          strokeWidth={7}
+                          strokeLinecap="round"
+                          filter={`url(#${markerPrefix}-fresh-glow)`}
+                        />
+                      )}
                       <path
                         d={path}
                         fill="none"
@@ -926,10 +963,15 @@ export function CognitiveMapCanvas({
                     data-cogmap-node={node.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => setSelectedId((prev) => (prev === node.id ? null : node.id))}
+                    data-cogmap-fresh={freshNodes.has(node.id) ? 'true' : undefined}
+                    onClick={() => {
+                      onAcknowledgeNode?.(node.id);
+                      setSelectedId((prev) => (prev === node.id ? null : node.id));
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
+                        onAcknowledgeNode?.(node.id);
                         setSelectedId((prev) => (prev === node.id ? null : node.id));
                       }
                     }}
@@ -937,6 +979,7 @@ export function CognitiveMapCanvas({
                       width,
                       minHeight: nodeHeight,
                       transform: `translate(${x}px, ${y}px)`,
+                      ...(freshNodes.has(node.id) ? { boxShadow: FRESH_NODE_SHADOW } : {}),
                       borderColor: isSelected
                         ? 'var(--primary-base)'
                         : isUpstream
@@ -1196,7 +1239,7 @@ export function CognitiveMapCanvas({
                         <div key={edge.id} className="flex items-center justify-between gap-1 rounded bg-muted/30 px-2 py-1 typography-micro">
                           <button
                             type="button"
-                            onClick={() => setSelectedId(edge.from)}
+                            onClick={() => selectNodeByUser(edge.from)}
                             className="min-w-0 flex-1 truncate text-start hover:underline"
                           >
                             <span className="font-mono opacity-70">{edge.from}</span> {edge.sign}→ {nodeLookup.get(edge.from)?.label}
@@ -1217,7 +1260,7 @@ export function CognitiveMapCanvas({
                         <div key={edge.id} className="flex items-center justify-between gap-1 rounded bg-muted/30 px-2 py-1 typography-micro">
                           <button
                             type="button"
-                            onClick={() => setSelectedId(edge.to)}
+                            onClick={() => selectNodeByUser(edge.to)}
                             className="min-w-0 flex-1 truncate text-start hover:underline"
                           >
                             {edge.sign}→ <span className="font-mono opacity-70">{edge.to}</span> {nodeLookup.get(edge.to)?.label}
@@ -1288,7 +1331,7 @@ export function CognitiveMapCanvas({
                         <button
                           key={head.id}
                           type="button"
-                          onClick={() => setSelectedId(head.id)}
+                          onClick={() => selectNodeByUser(head.id)}
                           className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
                         >
                           <span className="font-mono text-[10px] text-muted-foreground">{head.id}</span> {head.label}
@@ -1310,7 +1353,7 @@ export function CognitiveMapCanvas({
                         <button
                           key={tail.id}
                           type="button"
-                          onClick={() => setSelectedId(tail.id)}
+                          onClick={() => selectNodeByUser(tail.id)}
                           className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
                         >
                           <span className="font-mono text-[10px] text-muted-foreground">{tail.id}</span> {tail.label}
@@ -1328,7 +1371,7 @@ export function CognitiveMapCanvas({
                         <button
                           key={hub.id}
                           type="button"
-                          onClick={() => setSelectedId(hub.id)}
+                          onClick={() => selectNodeByUser(hub.id)}
                           className="flex items-center justify-between gap-2 rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
                         >
                           <span className="truncate">{hub.label}</span>

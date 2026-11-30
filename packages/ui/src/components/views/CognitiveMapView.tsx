@@ -18,6 +18,7 @@ import { getCogMapOriginalSessionID, getCogMapSessionID } from '@/lib/sessionCog
 import { cn } from '@/lib/utils';
 import { getZoneView, type ContextZone } from '@/lib/workspace/zones';
 import {
+  cogMapFreshKey,
   dispatchCogMapHandoff,
   dispatchCogMapLaddering,
   dispatchCogMapPrompt,
@@ -78,6 +79,9 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
   const mutateMap = useCogMapStore((state) => state.mutateMap);
   const setSessionMode = useCogMapStore((state) => state.setSessionMode);
   const setSelectedMapId = useCogMapStore((state) => state.setSelectedMapId);
+  const freshByKey = useCogMapStore((state) => state.freshByKey);
+  const acknowledgeFreshNode = useCogMapStore((state) => state.acknowledgeFreshNode);
+  const acknowledgeFreshEdge = useCogMapStore((state) => state.acknowledgeFreshEdge);
   const sideStatus = useSessionStatus(sideSessionId ?? '');
   const agentBusy = sideStatus?.type === 'busy' || sideStatus?.type === 'retry';
 
@@ -408,6 +412,10 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
             focusNodeId={activeMap.focusNodeId ?? null}
             loopTitles={activeMap.loopTitles}
             loopNotes={activeMap.loopNotes}
+            freshNodeIds={freshByKey[cogMapFreshKey(sideSessionId, activeMap.id)]?.nodes}
+            freshEdgeIds={freshByKey[cogMapFreshKey(sideSessionId, activeMap.id)]?.edges}
+            onAcknowledgeNode={(nodeId) => acknowledgeFreshNode(sideSessionId, activeMap.id, nodeId)}
+            onAcknowledgeEdge={(edgeId) => acknowledgeFreshEdge(sideSessionId, activeMap.id, edgeId)}
             editable
             onMutate={handleMutate}
             onLadder={handleLadder}
