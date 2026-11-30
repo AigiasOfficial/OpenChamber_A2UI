@@ -26,6 +26,10 @@ describe('A2UI on-demand schema & render.page integration', () => {
     expect(charts.topic).toBe('charts');
     expect(charts.schema).toContain('LineChart');
     expect(charts.schema).not.toContain('QuestionBatch');
+
+    for (const topic of ['unsupported', null, 42, {}, ['forms']]) {
+      expect(await schemaAction({ topic })).toMatchObject({ topic: 'all', schema: all.schema });
+    }
   });
 
   test('render.page accepts a2ui, rejects conflicting inputs, and handles awaitAnswer with 30-question payload', async () => {
@@ -55,6 +59,13 @@ describe('A2UI on-demand schema & render.page integration', () => {
       title: 'Native JSON array',
     });
     expect(shownArray).toMatchObject({ shown: true, title: 'Native JSON array' });
+    expect(await renderPage({
+      a2ui: { surfaceId: 'object1', components: [{ id: 'root', component: 'Text', text: 'Object OK' }], data: {} },
+      title: 'Shorthand object',
+    })).toMatchObject({ shown: true, title: 'Shorthand object' });
+    for (const a2ui of [null, 42, true, '   ']) {
+      await expect(renderPage({ a2ui })).rejects.toThrow('a2ui, ui, or html is required');
+    }
 
     // Conflicting inputs rejected
     await expect(renderPage({ a2ui: a2uiPayload, html: '<p>x</p>' })).rejects.toThrow('Send only one of a2ui, ui, or html');

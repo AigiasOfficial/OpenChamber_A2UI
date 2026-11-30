@@ -4,11 +4,14 @@ import { inspectLocalImage } from '../markdown-image-grants/inspect-image.js';
 import { isString } from '../shared/guards.js';
 import { isOperatorChildSession } from '../session-lineage.js';
 import { OpenChamberControlError, controlErrorFields } from './error.js';
-import { buildA2uiSchemaReference, normalizeA2uiSchemaTopic } from './a2ui-schema.js';
+import { z } from 'zod';
+import { buildA2uiSchemaReference, a2uiSchemaTopicSchema } from './a2ui-schema.js';
 import type { LocalImageInspection } from '../markdown-image-grants/inspect-image.js';
 import type { ControlInput, ActionContext } from './contracts.js';
 import type { createLaterPages } from './later-pages.js';
 import type { createSharePagesRuntime } from '../share-pages/runtime.js';
+
+const a2uiPageContentSchema = z.union([z.string(), z.record(z.string(), z.unknown()), z.array(z.unknown())]);
 
 export type PageImageInspection = { source: string } & (LocalImageInspection | { status: 'too-heavy'; size: number });
 export interface PageAnswerInput {
@@ -293,11 +296,10 @@ export const createRenderPageAction = ({ isEnabled, pageAnswers, hasUnreadChat, 
   }
   const html = isText(input.html) ? input.html : '';
   const ui = isText(input.ui) ? input.ui : '';
-  const a2ui = isText(input.a2ui)
-    ? input.a2ui
-    : (input.a2ui !== undefined && input.a2ui !== null && typeof input.a2ui === 'object'
-        ? JSON.stringify(input.a2ui)
-        : '');
+  const a2uiContent = a2uiPageContentSchema.safeParse(input.a2ui);
+  const a2ui = a2uiContent.success
+    ? (isText(a2uiContent.data) ? a2uiContent.data : JSON.stringify(a2uiContent.data))
+    : '';
   const provided = [
     ...(a2ui.trim() ? [['a2ui', a2ui] as const] : []),
     ...(ui.trim() ? [['ui', ui] as const] : []),
@@ -366,7 +368,7 @@ export const createRenderSchemaAction = ({ isEnabled }: Pick<RenderPageDependenc
   if (!await isEnabled()) {
     throw new OpenChamberControlError('The render tool is turned off in OpenChamber settings', 403);
   }
-  const topic = normalizeA2uiSchemaTopic(input.topic);
+  const topic = a2uiSchemaTopicSchema.parse(input.topic);
   return {
     topic,
     schema: buildA2uiSchemaReference(topic),
