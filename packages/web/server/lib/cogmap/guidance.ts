@@ -8,7 +8,7 @@ export const COGMAP_DSL_LEGEND = [
   'Mini-DSL legend: `# map:<id> rev:<n> pacing:<auto|collab> "<title>"` is the header.',
   'Node line: `<id>: <label> ... <contrast pole> [<role>,proposed?,user?,@cluster?] // <note>` (pole, flags and note are optional; `user` = added or edited by the user; `proposed` = not yet accepted).',
   'Roles: goal = desired end, option = action/lever, factor = intermediate cause/state, constraint = risk/limit, assumption = uncertain belief.',
-  'Loop lines: `# loop <id>,<id>,...: "<title>"` name a feedback loop through those nodes.',
+  'Loop lines: `# loop <id>,<id>,...: "<title>" // <explanation>` name and explain a feedback loop through those nodes.',
   'Edge lines, up to 4 per line separated by `|`: `a +> b` a promotes/leads to b, `a -> b` a INHIBITS/reduces b, `a ?> b` uncertain influence; `(text)` after an edge says why.',
 ].join('\n');
 
@@ -41,7 +41,7 @@ export function buildCogMapModeGuidance(pacing: CogMapPacing): string {
     '- Notes for zero-token exploration: put deeper rationale, caveats, or data facts inside each node\'s `note` field so the user can inspect details locally without extra turns.',
     '- Token efficiency: NEVER re-emit the whole graph. Use `cogmap.mutate` with only incremental deltas. Never specify X/Y coordinates (layout is deterministic, goals on top).',
     '- Bidirectional laddering: when you receive a laddering intent (`ladder_up` = Why/Ends, `ladder_down` = How/Causes, `challenge` = Stress-test/Contrast, `loops` = Feedback loops, `explain` = Drill into node), a `<cogmap-prompt>` or a `<cogmap-user-delta>`, integrate the user\'s canvas edits and add 2–4 targeted nodes/edges via `cogmap.mutate`.',
-    '- Feedback loops: whenever cogmap.analyze reports loops without a `title`, name each one in your next `cogmap.mutate` via `nameLoops: [{ nodes: [ids], title }]` with a 2–5 word title in the session language saying what the loop does (e.g. "Qualität bremst Tempo").',
+    '- Feedback loops: whenever cogmap.analyze reports loops without a `title`, name each one in your next `cogmap.mutate` via `nameLoops: [{ nodes: [ids], title, note }]`: a 2–5 word title saying what the loop does (e.g. "Qualität bremst Tempo") and a one- or two-sentence `note` explaining the mechanism and why it matters, both in the session language.',
     COGMAP_DSL_LEGEND,
   ].join('\n');
 }

@@ -117,7 +117,8 @@ export function serializeCogMapDsl(map: CognitiveMap, options: SerializeDslOptio
 
   for (const [key, loopTitle] of Object.entries(map.loopTitles ?? {})) {
     if (key.split(',').every((id) => nodesToShow.some((node) => node.id === id))) {
-      lines.push(`# loop ${key}: "${loopTitle.replaceAll('"', "'")}"`);
+      const loopNote = map.loopNotes?.[key];
+      lines.push(`# loop ${key}: "${loopTitle.replaceAll('"', "'")}"${loopNote ? ` // ${loopNote.replace(/\s+/g, ' ')}` : ''}`);
     }
   }
 

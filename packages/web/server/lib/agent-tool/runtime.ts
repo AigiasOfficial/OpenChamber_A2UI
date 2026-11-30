@@ -407,12 +407,13 @@ const COGMAP_PARAMETER_PROPERTIES: Record<string, ParameterSchema> = {
   removeEdgeIds: { type: 'array', items: { type: 'string' }, description: 'cogmap.mutate: edge IDs to delete' },
   nameLoops: {
     type: 'array',
-    description: 'cogmap.mutate: short titles (2–5 words, session language) for feedback loops reported by cogmap.analyze; an empty title clears one',
+    description: 'cogmap.mutate: name and explain feedback loops reported by cogmap.analyze (session language); an empty title clears one',
     items: {
       type: 'object',
       properties: {
         nodes: { type: 'array', items: { type: 'string' }, description: 'Node IDs of the loop, as cogmap.analyze lists them' },
-        title: { type: 'string', description: 'Loop title (<=80 chars)' },
+        title: { type: 'string', description: 'Loop title, 2–5 words (<=80 chars)' },
+        note: { type: 'string', description: 'One or two sentences on what the loop does and why it matters (<=400 chars)' },
       },
       required: ['nodes', 'title'],
       additionalProperties: false,

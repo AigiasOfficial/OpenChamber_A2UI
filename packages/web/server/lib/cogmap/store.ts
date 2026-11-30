@@ -27,6 +27,7 @@ const MAX_NOTE_LENGTH = 2000;
 const MAX_EDGE_LABEL_LENGTH = 60;
 const MAX_CLUSTER_LENGTH = 48;
 const MAX_LOOP_TITLE_LENGTH = 80;
+const MAX_LOOP_NOTE_LENGTH = 400;
 
 /** Key under which a feedback loop's title is stored: its node ids, sorted, joined with ",". */
 export const cogMapLoopKey = (nodeIds: readonly string[]): string => [...new Set(nodeIds)].sort().join(',');
@@ -423,9 +424,14 @@ export function createCogMapStore({
         }
       }
 
+      const keepLoop = (key: string) => key.split(',').every((id) => existingNodeIds.has(id));
       const loopTitles: Record<string, string> = {};
       for (const [key, value] of Object.entries(existing?.loopTitles ?? {})) {
-        if (key.split(',').every((id) => existingNodeIds.has(id))) loopTitles[key] = value;
+        if (keepLoop(key)) loopTitles[key] = value;
+      }
+      const loopNotes: Record<string, string> = {};
+      for (const [key, value] of Object.entries(existing?.loopNotes ?? {})) {
+        if (keepLoop(key)) loopNotes[key] = value;
       }
       if (input.nameLoops !== undefined) {
         if (!Array.isArray(input.nameLoops)) {
@@ -439,6 +445,11 @@ export function createCogMapStore({
           const loopTitle = trimmedString(entry.title).slice(0, MAX_LOOP_TITLE_LENGTH);
           if (loopTitle) loopTitles[key] = loopTitle;
           else delete loopTitles[key];
+          if (entry.note !== undefined) {
+            const loopNote = trimmedString(entry.note).slice(0, MAX_LOOP_NOTE_LENGTH);
+            if (loopNote) loopNotes[key] = loopNote;
+            else delete loopNotes[key];
+          }
         }
       }
 
@@ -461,6 +472,7 @@ export function createCogMapStore({
         nodes,
         edges,
         ...(Object.keys(loopTitles).length > 0 ? { loopTitles } : {}),
+        ...(Object.keys(loopNotes).length > 0 ? { loopNotes } : {}),
       };
 
       const nextState: CogMapSessionState = {

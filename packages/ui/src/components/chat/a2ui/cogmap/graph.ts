@@ -34,8 +34,14 @@ function formatNodeLine(node: CogMapNode, includeNotes = false): string {
 /** Key under which a feedback loop's title is stored: its node ids, sorted, joined with ",". */
 export const cogMapLoopKey = (nodeIds: readonly string[]): string => [...new Set(nodeIds)].sort().join(',');
 
-function formatLoopTitleLines(loopTitles: Record<string, string> | undefined): string[] {
-  return Object.entries(loopTitles ?? {}).map(([key, title]) => `# loop ${key}: "${title.replaceAll('"', "'")}"`);
+function formatLoopTitleLines(
+  loopTitles: Record<string, string> | undefined,
+  loopNotes: Record<string, string> | undefined,
+): string[] {
+  return Object.entries(loopTitles ?? {}).map(([key, title]) => {
+    const note = loopNotes?.[key];
+    return `# loop ${key}: "${title.replaceAll('"', "'")}"${note ? ` // ${note.replace(/\s+/g, ' ')}` : ''}`;
+  });
 }
 
 /**
@@ -47,12 +53,12 @@ export const COGMAP_DSL_LEGEND = [
   'Mini-DSL legend: `# map:<id> rev:<n> pacing:<auto|collab> "<title>"` is the header.',
   'Node line: `<id>: <label> ... <contrast pole> [<role>,proposed?,user?,@cluster?] // <note>` (pole, flags and note are optional; `user` = added or edited by the user; `proposed` = not yet accepted).',
   'Roles: goal = desired end, option = action/lever, factor = intermediate cause/state, constraint = risk/limit, assumption = uncertain belief.',
-  'Loop lines: `# loop <id>,<id>,...: "<title>"` name a feedback loop through those nodes.',
+  'Loop lines: `# loop <id>,<id>,...: "<title>" // <explanation>` name and explain a feedback loop through those nodes.',
   'Edge lines, up to 4 per line separated by `|`: `a +> b` a promotes/leads to b, `a -> b` a INHIBITS/reduces b, `a ?> b` uncertain influence; `(text)` after an edge says why.',
 ].join('\n');
 
 export function serializeCogMapDsl(
-  map: Pick<CognitiveMap, 'id' | 'rev' | 'pacing' | 'title' | 'nodes' | 'edges' | 'loopTitles'>,
+  map: Pick<CognitiveMap, 'id' | 'rev' | 'pacing' | 'title' | 'nodes' | 'edges' | 'loopTitles' | 'loopNotes'>,
   options: { includeNotes?: boolean } = {},
 ): string {
   const lines: string[] = [
@@ -62,7 +68,7 @@ export function serializeCogMapDsl(
   for (let i = 0; i < map.edges.length; i += 4) {
     lines.push(map.edges.slice(i, i + 4).map(formatEdgeArrow).join(' | '));
   }
-  lines.push(...formatLoopTitleLines(map.loopTitles));
+  lines.push(...formatLoopTitleLines(map.loopTitles, map.loopNotes));
   return lines.join('\n');
 }
 

@@ -407,6 +407,7 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
             edges={activeMap.edges}
             focusNodeId={activeMap.focusNodeId ?? null}
             loopTitles={activeMap.loopTitles}
+            loopNotes={activeMap.loopNotes}
             editable
             onMutate={handleMutate}
             onLadder={handleLadder}

@@ -12,6 +12,7 @@ import type {
   CogMapEdge,
   CogMapEdgeSign,
   CogMapLadderingIntent,
+  CogMapLoop,
   CogMapMutationPayload,
   CogMapNode,
   CogMapNodeRole,
@@ -28,6 +29,7 @@ export interface CognitiveMapCanvasProps {
   edges: readonly CogMapEdge[];
   focusNodeId?: string | null;
   loopTitles?: Record<string, string>;
+  loopNotes?: Record<string, string>;
   editable?: boolean;
   disabled?: boolean;
   onMutate?: (payload: CogMapMutationPayload) => Promise<void> | void;
@@ -89,6 +91,7 @@ export function CognitiveMapCanvas({
   edges,
   focusNodeId = null,
   loopTitles,
+  loopNotes,
   editable = false,
   disabled = false,
   onMutate,
@@ -105,13 +108,16 @@ export function CognitiveMapCanvas({
   const [selectedId, setSelectedIdState] = React.useState<string | null>(focusNodeId);
   const [selectedEdgeId, setSelectedEdgeId] = React.useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = React.useState<string | null>(null);
-  // Node and edge selection are mutually exclusive: picking one clears the other.
+  const [selectedLoopKey, setSelectedLoopKey] = React.useState<string | null>(null);
+  // Node, edge and loop selection are mutually exclusive: picking one clears the others.
   const setSelectedId = React.useCallback((next: React.SetStateAction<string | null>) => {
     setSelectedEdgeId(null);
+    setSelectedLoopKey(null);
     setSelectedIdState(next);
   }, []);
   const selectEdge = React.useCallback((edgeId: string | null) => {
     setSelectedIdState(null);
+    setSelectedLoopKey(null);
     setSelectedEdgeId((prev) => (edgeId !== null && prev === edgeId ? null : edgeId));
   }, []);
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -170,6 +176,12 @@ export function CognitiveMapCanvas({
   const loopEdgeSet = React.useMemo(() => new Set(analysis.loops.flatMap((loop) => loop.edges)), [analysis.loops]);
 
   const activeSelectedId = selectedId && nodes.some((node) => node.id === selectedId) ? selectedId : null;
+  const selectedLoopIndex = selectedLoopKey
+    ? analysis.loops.findIndex((loop) => cogMapLoopKey(loop.nodes) === selectedLoopKey)
+    : -1;
+  const selectedLoop = selectedLoopIndex >= 0 ? analysis.loops[selectedLoopIndex] ?? null : null;
+  const selectedLoopNodes = React.useMemo(() => new Set(selectedLoop?.nodes ?? []), [selectedLoop]);
+  const selectedLoopEdges = React.useMemo(() => new Set(selectedLoop?.edges ?? []), [selectedLoop]);
   const selectedEdge = React.useMemo(
     () => (selectedEdgeId ? edges.find((edge) => edge.id === selectedEdgeId) ?? null : null),
     [edges, selectedEdgeId],
@@ -192,6 +204,7 @@ export function CognitiveMapCanvas({
         const hay = `${node.id} ${node.label} ${node.pole ?? ''} ${node.note ?? ''}`.toLowerCase();
         if (!hay.includes(searchNeedle)) return false;
       }
+      if (selectedLoop) return selectedLoopNodes.has(node.id);
       if (filter === 'heads') return headSet.has(node.id);
       if (filter === 'tails') return tailSet.has(node.id);
       if (filter === 'hubs') return hubSet.has(node.id);
@@ -204,7 +217,7 @@ export function CognitiveMapCanvas({
         || causalCone.downstreamNodes.has(node.id)
       );
     },
-    [activeSelectedId, causalCone, filter, headSet, hubSet, loopNodeSet, searchNeedle, selectedEdge, tailSet],
+    [activeSelectedId, causalCone, filter, headSet, hubSet, loopNodeSet, searchNeedle, selectedEdge, selectedLoop, selectedLoopNodes, tailSet],
   );
 
   const fitView = React.useCallback(() => {
@@ -284,6 +297,7 @@ export function CognitiveMapCanvas({
     if (origin && !origin.moved) {
       setSelectedIdState(null);
       setSelectedEdgeId(null);
+      setSelectedLoopKey(null);
     }
   };
 
@@ -323,6 +337,7 @@ export function CognitiveMapCanvas({
       nodes: [...nodes],
       edges: [...edges],
       loopTitles,
+      loopNotes,
     });
     // navigator.clipboard only exists in secure contexts; plain-HTTP LAN access needs the
     // execCommand fallback in copyTextToClipboard.
@@ -424,10 +439,57 @@ export function CognitiveMapCanvas({
 
   const isEdgeDimmed = (edge: CogMapEdge): boolean => {
     if (selectedEdgeId) return edge.id !== selectedEdgeId;
+    if (selectedLoop) return !selectedLoopEdges.has(edge.id);
     if (filter === 'loops' && !loopEdgeSet.has(edge.id)) return true;
     if (!activeSelectedId) return false;
     return !causalCone.upstreamEdges.has(edge.id) && !causalCone.downstreamEdges.has(edge.id);
   };
+
+  const loopTypeLabel = (polarity: CogMapLoop['polarity']) => (
+    polarity === 'reinforcing' ? 'Reinforcing loop' : polarity === 'balancing' ? 'Balancing loop' : 'Uncertain loop'
+  );
+  const loopTitleFor = (loop: CogMapLoop, index: number) => loopTitles?.[cogMapLoopKey(loop.nodes)] ?? `Loop ${index + 1}`;
+
+  const loopDetails = selectedLoop ? (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="oc-badge" data-tone={selectedLoop.polarity === 'balancing' ? 'warning' : selectedLoop.polarity === 'reinforcing' ? 'info' : 'neutral'}>
+          {loopTypeLabel(selectedLoop.polarity)}
+        </span>
+        <button
+          type="button"
+          aria-label="Clear selection"
+          onClick={() => setSelectedLoopKey(null)}
+          className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          <Icon name="close" className="size-3.5" />
+        </button>
+      </div>
+      <div className="typography-meta font-semibold text-foreground">{loopTitleFor(selectedLoop, selectedLoopIndex)}</div>
+      <p className="typography-micro leading-relaxed text-muted-foreground">
+        {loopNotes?.[cogMapLoopKey(selectedLoop.nodes)]
+          ?? (selectedLoop.polarity === 'reinforcing'
+            ? 'Each pass through this loop strengthens itself: growth or decline keeps accelerating.'
+            : selectedLoop.polarity === 'balancing'
+              ? 'This loop counteracts change and pulls the system back toward a limit.'
+              : 'The direction of at least one link is uncertain, so the loop\'s effect is open.')}
+      </p>
+      <div className="flex flex-col gap-1 border-t border-border pt-2">
+        <div className="typography-micro font-medium text-muted-foreground">Path</div>
+        {selectedLoop.nodes.map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSelectedId(id)}
+            className="rounded-md bg-muted/30 px-2 py-1 text-start typography-micro hover:bg-muted/60"
+          >
+            <span className="font-mono text-[10px] text-muted-foreground">{id}</span>{' '}
+            {nodeLookup.get(id)?.label ?? id}
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : null;
 
   const edgeDetails = selectedEdge ? (
     <div className="flex flex-col gap-2">
@@ -977,7 +1039,7 @@ export function CognitiveMapCanvas({
         {/* Full-Mode Right Inspector & Structural Analysis Sidebar */}
         {sidebarOpen && (
           <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-s border-border bg-background p-3">
-            {edgeDetails ?? (selectedNode ? (
+            {loopDetails ?? edgeDetails ?? (selectedNode ? (
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
@@ -1288,17 +1350,16 @@ export function CognitiveMapCanvas({
                           key={`${loop.nodes.join('-')}-${idx}`}
                           type="button"
                           onClick={() => {
-                            setFilter('loops');
-                            setSelectedId(loop.nodes[0] ?? null);
+                            setSelectedIdState(null);
+                            setSelectedEdgeId(null);
+                            setSelectedLoopKey(cogMapLoopKey(loop.nodes));
                           }}
                           className="flex flex-col gap-0.5 rounded-md border border-border/60 bg-muted/20 px-2 py-1 text-start typography-micro hover:bg-muted/50"
                         >
                           <span className="line-clamp-2 font-semibold text-foreground">
-                            {loopTitles?.[cogMapLoopKey(loop.nodes)] ?? loop.labels.join(' → ')}
+                            {loopTitleFor(loop, idx)}
                           </span>
-                          <span className="text-muted-foreground">
-                            {loop.polarity === 'reinforcing' ? 'Reinforcing loop' : loop.polarity === 'balancing' ? 'Balancing loop' : 'Uncertain loop'}
-                          </span>
+                          <span className="text-muted-foreground">{loopTypeLabel(loop.polarity)}</span>
                         </button>
                       ))}
                     </div>
