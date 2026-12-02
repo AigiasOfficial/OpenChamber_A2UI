@@ -62,6 +62,7 @@ export function createCogMapRuntime(dependencies: CogMapRuntimeDependencies) {
         return {
           exists: false,
           mapId: trimmedString(input.mapId) || 'm1',
+          maxNodes: state.maxNodes,
           availableMaps: Object.values(state.maps).map((entry) => ({
             id: entry.id,
             title: entry.title,
@@ -82,6 +83,7 @@ export function createCogMapRuntime(dependencies: CogMapRuntimeDependencies) {
         rev: map.rev,
         focusNodeId: map.focusNodeId,
         nodeCount: map.nodes.length,
+        maxNodes: state.maxNodes,
         edgeCount: map.edges.length,
         dsl: serializeCogMapDsl(map, { focusNodeId, ...(depth !== undefined ? { depth } : {}), includeNotes }),
       };

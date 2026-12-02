@@ -61,7 +61,15 @@ export const registerCogMapRoutes = (
       if (active !== undefined) modeOptions.active = active;
       if (pacing !== undefined) modeOptions.pacing = pacing;
       if (activeMapId !== undefined) modeOptions.activeMapId = activeMapId;
-      if (body.maxNodes !== undefined) modeOptions.maxNodes = normalizeMaxNodes(Number(body.maxNodes));
+      if (body.maxNodes === null || body.maxNodes === '') {
+        modeOptions.maxNodes = null;
+      } else if (body.maxNodes !== undefined) {
+        const requested = Number(body.maxNodes);
+        if (Number.isNaN(requested)) {
+          return res.status(400).json({ error: 'maxNodes must be a number or null' });
+        }
+        modeOptions.maxNodes = normalizeMaxNodes(requested);
+      }
 
       const state = await cogMapRuntime.setMode(sessionId, modeOptions);
 

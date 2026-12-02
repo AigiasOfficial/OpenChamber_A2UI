@@ -119,6 +119,17 @@ describe('cogmap store, DSL, and analysis', () => {
     expect((await runtime.setMode('sess-limit', { maxNodes: null })).maxNodes).toBeNull();
     const unlimited = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('d', 10) }, ctx);
     expect(unlimited.nodeCount).toBe(15);
+    expect((await runtime.executeAction('cogmap.read', {}, ctx)).maxNodes).toBeNull();
+  });
+
+  test('a full map at the hard cap can still swap nodes in one call', async () => {
+    const runtime = createCogMapRuntime({ dataDir: await createTempDir() });
+    const ctx = { sessionId: 'sess-cap', directory: '/repo' };
+    const nodes = (prefix, count) => Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i + 1}`, label: `Concept ${prefix}${i + 1}` }));
+    await runtime.executeAction('cogmap.mutate', { title: 'T', addNodes: nodes('a', 150) }, ctx);
+    await expect(runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1) }, ctx)).rejects.toThrow(/cannot exceed 150/);
+    const swapped = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1), removeNodeIds: ['a1'] }, ctx);
+    expect(swapped.nodeCount).toBe(150);
   });
 
   test('mode guidance states the node limit only when one is set', () => {

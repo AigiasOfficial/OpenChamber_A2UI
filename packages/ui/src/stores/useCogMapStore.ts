@@ -172,10 +172,8 @@ function foldFresh(
   };
   const resetFlags = { ...state.freshResetByKey, [key]: author === 'user' };
   const initialFlags = { ...state.freshInitialByKey, [key]: initial && author !== 'user' };
-  if (author !== 'user') {
-    delete resetFlags[wildcard];
-    delete initialFlags[wildcard];
-  }
+  delete initialFlags[wildcard];
+  if (author !== 'user') delete resetFlags[wildcard];
   return {
     freshByKey: { ...state.freshByKey, [key]: marks },
     freshRevByKey: { ...state.freshRevByKey, [key]: next.rev },

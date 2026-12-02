@@ -63,7 +63,7 @@ function CogMapMaxNodesInput({ value, label, hint, onCommit }: {
   const commit = () => {
     const next = normalizeCogMapMaxNodes(draft);
     setDraft(next === null ? '' : String(next));
-    onCommit(next);
+    if (next !== value) onCommit(next);
   };
   return (
     <label className="inline-flex items-center gap-1.5 typography-micro text-muted-foreground" title={hint}>

@@ -274,9 +274,6 @@ export function createCogMapStore({
           if (existingNodeIds.has(id)) {
             throw new OpenChamberControlError(`Node "${id}" already exists; use updateNodes to modify it`, 400);
           }
-          if (nodes.length >= MAX_NODES) {
-            throw new OpenChamberControlError(`Map cannot exceed ${MAX_NODES} nodes`, 400);
-          }
           const pole = trimmedString(entry.pole).slice(0, MAX_LABEL_LENGTH) || undefined;
           const note = trimmedString(entry.note).slice(0, MAX_NOTE_LENGTH) || undefined;
           const cluster = trimmedString(entry.cluster).slice(0, MAX_CLUSTER_LENGTH) || undefined;
@@ -437,6 +434,9 @@ export function createCogMapStore({
 
       const nodeLimit = state.maxNodes;
       const previousCount = existing?.nodes.length ?? 0;
+      if (nodes.length > MAX_NODES && nodes.length > previousCount) {
+        throw new OpenChamberControlError(`Map cannot exceed ${MAX_NODES} nodes`, 400);
+      }
       if (options.author === 'agent' && nodeLimit !== null && nodes.length > nodeLimit && nodes.length > previousCount) {
         throw new OpenChamberControlError(
           `Node limit: the user allows at most ${nodeLimit} nodes per map and this change would leave ${nodes.length}. `

@@ -52,6 +52,17 @@ describe('cognitive map "new" marks', () => {
     expect(fresh()).toEqual({ nodes: ['c'], edges: [] });
   });
 
+  test('a user edit ends the start round even before the agent writes', () => {
+    useCogMapStore.getState().markFreshInitialRound('s1');
+    push(map(1, [node('m')]), 'user');
+    push(map(2, [node('m'), node('u')]), 'user');
+    expect(fresh()).toEqual({ nodes: ['u'], edges: [] });
+    push(map(3, [node('m'), node('u'), node('a')]), 'agent');
+    expect(fresh()).toEqual({ nodes: ['a'], edges: [] });
+    push(map(4, [node('m'), node('u'), node('a'), node('b')]), 'agent');
+    expect(fresh()).toEqual({ nodes: ['a', 'b'], edges: [] });
+  });
+
   test('clicking a node clears it and its links; a new round replaces the marks', () => {
     push(map(1, [node('a'), node('b')]), 'agent');
     useCogMapStore.getState().markFreshRoundStart('s1');
