@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   analyzeCogMap,
+  buildCogMapModeGuidance,
   createCogMapRuntime,
   formatCogMapDeltaDsl,
   parseCogMapDsl,
@@ -86,6 +87,58 @@ describe('cogmap store, DSL, and analysis', () => {
     expect(third.removedEdgeIds).toHaveLength(1);
 
     await fs.rm(dataDir, { recursive: true, force: true });
+  });
+
+  test('the user node limit caps agent growth, persists, and clamps to range', async () => {
+    const dataDir = await createTempDir();
+    const runtime = createCogMapRuntime({ dataDir });
+    const ctx = { sessionId: 'sess-limit', directory: '/repo' };
+    const nodes = (prefix, count) => Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i + 1}`, label: `Concept ${prefix}${i + 1}` }));
+
+    const state = await runtime.setMode('sess-limit', { active: true, maxNodes: 4 });
+    expect(state.maxNodes).toBe(4);
+
+    await expect(runtime.executeAction('cogmap.mutate', { title: 'T', addNodes: nodes('a', 5) }, ctx)).rejects.toThrow(/at most 4 nodes/);
+    const first = await runtime.executeAction('cogmap.mutate', { title: 'T', addNodes: nodes('a', 4) }, ctx);
+    expect(first.nodeCount).toBe(4);
+    await expect(runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1) }, ctx)).rejects.toThrow(/Node limit/);
+    // Replacing a less significant node in the same call stays within the limit.
+    const swapped = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1), removeNodeIds: ['a4'] }, ctx);
+    expect(swapped.nodeCount).toBe(4);
+
+    // The user is not bound by the limit; once over it, the agent may shrink but not grow.
+    await runtime.mutateByUser('sess-limit', { addNodes: nodes('u', 2) });
+    await expect(runtime.executeAction('cogmap.mutate', { addNodes: nodes('c', 1) }, ctx)).rejects.toThrow(/Node limit/);
+    const shrunk = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('c', 1), removeNodeIds: ['a1', 'a2'] }, ctx);
+    expect(shrunk.nodeCount).toBe(5);
+
+    const reloaded = createCogMapRuntime({ dataDir });
+    expect((await reloaded.getSessionState('sess-limit')).maxNodes).toBe(4);
+    expect((await runtime.setMode('sess-limit', { maxNodes: 1 })).maxNodes).toBe(3);
+    expect((await runtime.setMode('sess-limit', { maxNodes: 999 })).maxNodes).toBe(150);
+    expect((await runtime.setMode('sess-limit', { maxNodes: null })).maxNodes).toBeNull();
+    const unlimited = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('d', 10) }, ctx);
+    expect(unlimited.nodeCount).toBe(15);
+    expect((await runtime.executeAction('cogmap.read', {}, ctx)).maxNodes).toBeNull();
+  });
+
+  test('a full map at the hard cap can still swap nodes in one call', async () => {
+    const runtime = createCogMapRuntime({ dataDir: await createTempDir() });
+    const ctx = { sessionId: 'sess-cap', directory: '/repo' };
+    const nodes = (prefix, count) => Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i + 1}`, label: `Concept ${prefix}${i + 1}` }));
+    await runtime.executeAction('cogmap.mutate', { title: 'T', addNodes: nodes('a', 150) }, ctx);
+    await expect(runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1) }, ctx)).rejects.toThrow(/cannot exceed 150/);
+    const swapped = await runtime.executeAction('cogmap.mutate', { addNodes: nodes('b', 1), removeNodeIds: ['a1'] }, ctx);
+    expect(swapped.nodeCount).toBe(150);
+  });
+
+  test('mode guidance states the node limit only when one is set', () => {
+    expect(buildCogMapModeGuidance('auto')).toContain('8–16 node');
+    expect(buildCogMapModeGuidance('auto')).not.toContain('Node limit');
+    const limited = buildCogMapModeGuidance('auto', 6);
+    expect(limited).toContain('at most 6-node');
+    expect(limited).toContain('maximum of 6 nodes per map');
+    expect(buildCogMapModeGuidance('collab', 6)).toContain('significance');
   });
 
   test('detects heads, tails, central hubs, and reinforcing/balancing feedback loops', async () => {

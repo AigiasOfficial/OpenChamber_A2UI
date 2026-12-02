@@ -37,3 +37,11 @@ Generic `List` templates work for arbitrary repeating cards, but 20–50 decisio
 ### Why Cognitive Maps are not an A2UI chat component
 
 Cognitive Maps live only in the Cognitive Map side panel. The panel forks the current chat into a hidden side session, builds the map there with `openchamber_cogmap`, and keeps laddering loops out of the main chat's context window. "Back to chat" sends one compact Mini-DSL snapshot plus a short legend to the main chat. The `cogmap/` folder holds the shared canvas, the deterministic layered layout (`cogmap/layout.ts`) and the DSL helpers used by that panel.
+
+### Why the first build of a map shows no "new" glow
+
+Each change round marks the nodes and links it added or changed with a gold glow, because a new node can reflow the whole layout and the user would otherwise lose track of what changed. The round that creates a map is different: everything on it is new and the layout is still forming, so marking it carries no information. The start of a side session (`markFreshInitialRound`) and any change that brings a map to rev 1 open an initial round; its agent changes keep standard colours. The next instruction to the agent (laddering, panel prompt) or a user edit on the canvas ends that round, and marks apply from then on. A map the panel first sees mid-way through the start round is treated the same way.
+
+### Why the node limit is enforced on the server
+
+The panel's "Max nodes" field sets a per-side-session limit (`maxNodes`, 3–150, empty for none) through the mode endpoint. The limit reaches the agent three ways: the mode guidance tells it to rank concepts by significance and keep only the most significant ones, the start nudge repeats the number, and `cogmap.mutate` rejects an agent change that would grow a map past the limit, with a message telling it to merge or replace less important nodes in the same call. Guidance alone is not reliable with smaller models, so the store is the source of truth. The limit binds the agent only: user edits on the canvas may exceed it, and a map already over the limit (the user lowered it) may shrink or stay level but not grow. The last value is kept in `localStorage` so new maps start with it.

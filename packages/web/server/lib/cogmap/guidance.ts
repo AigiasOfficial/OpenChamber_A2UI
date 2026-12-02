@@ -17,10 +17,14 @@ export const COGMAP_DSL_LEGEND = [
  * while Cognitive Map Mode is active for a session. Kept static per pacing setting
  * so LLM prompt caches stay intact across turns.
  */
-export function buildCogMapModeGuidance(pacing: CogMapPacing): string {
+export function buildCogMapModeGuidance(pacing: CogMapPacing, maxNodes: number | null = null): string {
+  const mapSize = maxNodes === null ? '8–16 node' : `at most ${maxNodes}-node`;
   const pacingRule = pacing === 'auto'
-    ? 'Pacing: AUTONOMOUS. Build a cohesive 8–16 node Cognitive Map in 1–2 cogmap.mutate calls, run cogmap.analyze to surface heads, leverage tails, hubs, and feedback loops, then state the 2–4 key takeaways in 2–4 sentences.'
+    ? `Pacing: AUTONOMOUS. Build a cohesive ${mapSize} Cognitive Map in 1–2 cogmap.mutate calls, run cogmap.analyze to surface heads, leverage tails, hubs, and feedback loops, then state the 2–4 key takeaways in 2–4 sentences.`
     : 'Pacing: CO-CREATE. Work step by step WITH the user: add only 3–5 proposed nodes per turn via cogmap.mutate so the user can edit, accept/reject, or steer the graph. Keep chat replies to 1–2 crisp sentences explaining what you added and inviting the user to ladder up ("Why?"), ladder down ("How?"), or edit directly on the canvas.';
+  const limitRule = maxNodes === null
+    ? ''
+    : `Node limit: the user set a maximum of ${maxNodes} nodes per map. Never let a map grow beyond ${maxNodes} nodes (cogmap.mutate rejects such a change). Rank candidate concepts by their significance for the topic (central goals, strongest levers and causes, decisive constraints first) and keep only the most significant ones. When the map is full and something more significant comes up, replace or merge a less significant node (removeNodeIds and addNodes in the same call) instead of adding; if the map is already over the limit, shrink it toward ${maxNodes} with your next change.`;
 
   return [
     '# Cognitive Map side session (Eden & Ackermann Means-Ends Causal Mapping)',
@@ -33,6 +37,7 @@ export function buildCogMapModeGuidance(pacing: CogMapPacing): string {
     '- Language: write the map title, every node label, pole, note and edge label, and your chat reply in the language the user writes in (the session language). Never default to English when the user writes in another language.',
     '- Edge labels: give each edge a short `label` (2–6 words) saying WHY the cause leads to the effect; the user reads these by clicking the link.',
     pacingRule,
+    ...(limitRule ? [limitRule] : []),
     'Modeling rules:',
     '- Action-oriented phrases: each node label is a short state or action phrase (4–8 words), never a bare noun.',
     '- Contrast poles: include `pole` (rendered as `label ... pole`) whenever a concept is ambiguous or represents a strategic tension (e.g. label: "High safety stock", pole: "lean inventory").',

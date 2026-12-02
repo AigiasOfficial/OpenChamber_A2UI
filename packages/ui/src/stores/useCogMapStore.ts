@@ -28,6 +28,7 @@ export interface CogMapModePayload {
   directory: string | null;
   active: boolean;
   pacing: CogMapPacing;
+  maxNodes?: number | null;
 }
 
 interface CogMapStoreState {
@@ -40,15 +41,19 @@ interface CogMapStoreState {
   startingByParent: Record<string, boolean>;
   // Pacing chosen in the panel before a side session exists.
   startPacing: CogMapPacing;
+  startMaxNodes: number | null;
   // "New" marks per map, the last revision they were computed for, and whether the next
   // change starts a new round (after a user edit or an instruction to the agent).
   freshByKey: Record<string, CogMapFreshMarks>;
   freshRevByKey: Record<string, number>;
   freshResetByKey: Record<string, boolean>;
+  freshInitialByKey: Record<string, boolean>;
 
   setStarting: (parentSessionId: string, starting: boolean) => void;
   setStartPacing: (pacing: CogMapPacing) => void;
+  setStartMaxNodes: (maxNodes: number | null) => void;
   markFreshRoundStart: (sessionId: string) => void;
+  markFreshInitialRound: (sessionId: string) => void;
   acknowledgeFreshNode: (sessionId: string, mapId: string, nodeId: string) => void;
   acknowledgeFreshEdge: (sessionId: string, mapId: string, edgeId: string) => void;
   setSelectedMapId: (sessionId: string, mapId: string | null) => void;
@@ -57,7 +62,13 @@ interface CogMapStoreState {
   mutateMap: (sessionId: string, payload: CogMapMutationPayload, directory?: string | null) => Promise<CognitiveMap | null>;
   setSessionMode: (
     sessionId: string,
-    options: { active?: boolean; pacing?: CogMapPacing; activeMapId?: string | null; directory?: string | null },
+    options: {
+      active?: boolean;
+      pacing?: CogMapPacing;
+      activeMapId?: string | null;
+      maxNodes?: number | null;
+      directory?: string | null;
+    },
   ) => Promise<CogMapSessionState | null>;
   deleteMap: (sessionId: string, mapId: string) => Promise<void>;
 
@@ -77,6 +88,33 @@ export interface CogMapFreshMarks {
 }
 
 const EMPTY_FRESH: CogMapFreshMarks = { nodes: [], edges: [] };
+
+export const COGMAP_MIN_NODE_LIMIT = 3;
+export const COGMAP_MAX_NODE_LIMIT = 150;
+const START_MAX_NODES_STORAGE_KEY = 'openchamber.cogmap.maxNodes';
+
+export function normalizeCogMapMaxNodes(input: number | string | null | undefined): number | null {
+  const value = Number(input ?? 0);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(COGMAP_MAX_NODE_LIMIT, Math.max(COGMAP_MIN_NODE_LIMIT, Math.round(value)));
+}
+
+function readStoredStartMaxNodes(): number | null {
+  try {
+    return normalizeCogMapMaxNodes(window.localStorage.getItem(START_MAX_NODES_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function storeStartMaxNodes(maxNodes: number | null): void {
+  try {
+    if (maxNodes === null) window.localStorage.removeItem(START_MAX_NODES_STORAGE_KEY);
+    else window.localStorage.setItem(START_MAX_NODES_STORAGE_KEY, String(maxNodes));
+  } catch {
+    return;
+  }
+}
 
 function diffFresh(prev: CognitiveMap | undefined, next: CognitiveMap): CogMapFreshMarks {
   if (!prev) {
@@ -120,8 +158,12 @@ function foldFresh(
   if ((state.freshRevByKey[key] ?? 0) >= next.rev) return {};
   const wildcard = syncKey(sessionId, '*');
   const reset = author === 'user' || state.freshResetByKey[key] !== false || state.freshResetByKey[wildcard] === true;
-  const diff = diffFresh(prev, next);
-  const current = reset ? EMPTY_FRESH : (state.freshByKey[key] ?? EMPTY_FRESH);
+  const created = !prev && next.rev === 1;
+  const initial = created || (author !== 'user' && (reset
+    ? state.freshInitialByKey[wildcard] === true
+    : state.freshInitialByKey[key] === true));
+  const diff = initial ? EMPTY_FRESH : diffFresh(prev, next);
+  const current = reset || initial ? EMPTY_FRESH : (state.freshByKey[key] ?? EMPTY_FRESH);
   const liveNodes = new Set(next.nodes.map((node) => node.id));
   const liveEdges = new Set(next.edges.map((edge) => edge.id));
   const marks: CogMapFreshMarks = {
@@ -129,11 +171,14 @@ function foldFresh(
     edges: [...new Set([...current.edges, ...diff.edges])].filter((id) => liveEdges.has(id)),
   };
   const resetFlags = { ...state.freshResetByKey, [key]: author === 'user' };
+  const initialFlags = { ...state.freshInitialByKey, [key]: initial && author !== 'user' };
+  delete initialFlags[wildcard];
   if (author !== 'user') delete resetFlags[wildcard];
   return {
     freshByKey: { ...state.freshByKey, [key]: marks },
     freshRevByKey: { ...state.freshRevByKey, [key]: next.rev },
     freshResetByKey: resetFlags,
+    freshInitialByKey: initialFlags,
   };
 }
 
@@ -144,9 +189,11 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
   selectedMapIdBySession: {},
   startingByParent: {},
   startPacing: 'collab',
+  startMaxNodes: readStoredStartMaxNodes(),
   freshByKey: {},
   freshRevByKey: {},
   freshResetByKey: {},
+  freshInitialByKey: {},
 
   setStarting: (parentSessionId, starting) =>
     set((state) => {
@@ -158,13 +205,38 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
 
   setStartPacing: (pacing) => set({ startPacing: pacing }),
 
+  setStartMaxNodes: (maxNodes) => {
+    const next = normalizeCogMapMaxNodes(maxNodes);
+    storeStartMaxNodes(next);
+    set({ startMaxNodes: next });
+  },
+
   markFreshRoundStart: (sessionId) =>
     set((state) => {
       const maps = state.sessions[sessionId]?.maps ?? {};
       const next = { ...state.freshResetByKey };
-      for (const mapId of Object.keys(maps)) next[syncKey(sessionId, mapId)] = true;
+      const initial = { ...state.freshInitialByKey };
+      for (const mapId of Object.keys(maps)) {
+        next[syncKey(sessionId, mapId)] = true;
+        delete initial[syncKey(sessionId, mapId)];
+      }
       next[syncKey(sessionId, '*')] = true;
-      return { freshResetByKey: next };
+      delete initial[syncKey(sessionId, '*')];
+      return { freshResetByKey: next, freshInitialByKey: initial };
+    }),
+
+  markFreshInitialRound: (sessionId) =>
+    set((state) => {
+      const maps = state.sessions[sessionId]?.maps ?? {};
+      const next = { ...state.freshResetByKey };
+      const initial = { ...state.freshInitialByKey };
+      for (const mapId of Object.keys(maps)) {
+        next[syncKey(sessionId, mapId)] = true;
+        initial[syncKey(sessionId, mapId)] = true;
+      }
+      next[syncKey(sessionId, '*')] = true;
+      initial[syncKey(sessionId, '*')] = true;
+      return { freshResetByKey: next, freshInitialByKey: initial };
     }),
 
   acknowledgeFreshNode: (sessionId, mapId, nodeId) =>
@@ -345,6 +417,7 @@ export const useCogMapStore = create<CogMapStoreState>((set, get) => ({
             ...existing,
             modeActive: event.active,
             pacing: event.pacing,
+            maxNodes: event.maxNodes === undefined ? existing.maxNodes : event.maxNodes,
           },
         },
       };
@@ -394,18 +467,23 @@ export async function dispatchCogMapStart(params: {
   sessionId: string;
   directory: string;
   pacing: CogMapPacing;
+  maxNodes?: number | null;
 }): Promise<void> {
   const { sessionId, directory, pacing } = params;
+  const maxNodes = normalizeCogMapMaxNodes(params.maxNodes);
   const text = [
-    `<cogmap-start pacing="${pacing}">`,
+    `<cogmap-start pacing="${pacing}"${maxNodes !== null ? ` maxNodes="${maxNodes}"` : ''}>`,
     'The user opened a Cognitive Map side session on the conversation above. Build the cognitive map for it now with openchamber_cogmap (cogmap.mutate), then cogmap.analyze.',
     pacing === 'auto'
       ? 'Map the whole scenario discussed so far in one go.'
       : 'Start with the 3–5 most important concepts so the user can steer.',
+    ...(maxNodes !== null
+      ? [`Use at most ${maxNodes} nodes: keep the concepts most significant for the topic and leave out the rest.`]
+      : []),
     'Use the language of this conversation for the map and your reply.',
     '</cogmap-start>',
   ].join('\n');
-  useCogMapStore.getState().markFreshRoundStart(sessionId);
+  useCogMapStore.getState().markFreshInitialRound(sessionId);
   await opencodeClient.resumeWithSyntheticInput({
     runtimeKey: getRuntimeKey(),
     id: ascendingId('msg'),
