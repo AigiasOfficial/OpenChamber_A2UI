@@ -48,6 +48,11 @@ export type CurrentVariantSelection = {
     inherited: string | null | undefined;
 };
 
+export type SetAgentOptions = {
+    keepModel?: boolean;
+    pick?: boolean;
+};
+
 export interface ConfigStore {
 
     activeDirectoryKey: string;
@@ -108,12 +113,14 @@ export interface ConfigStore {
     openaiCompatibleVoice: string;
     openaiCompatibleTtsModel: string;
     openaiCompatibleTtsEndpointPath: string;
+    openaiCompatibleKeyProvider: string | undefined;
     dictationEnabled: boolean;
     dictationAutoSend: boolean;
     sttProvider: 'local' | 'openai-compatible';
     sttServerUrl: string;
     sttModel: string;
     sttEndpointPath: string;
+    sttKeyProvider: string | undefined;
     sttLocalModel: string;
     sttLanguage: string;
     sttCorrectTranscript: boolean;
@@ -140,12 +147,14 @@ export interface ConfigStore {
     setOpenaiCompatibleVoice: (voice: string) => void;
     setOpenaiCompatibleTtsModel: (model: string) => void;
     setOpenaiCompatibleTtsEndpointPath: (path: string) => void;
+    setOpenaiCompatibleKeyProvider: (providerId: string) => void;
     setDictationEnabled: (enabled: boolean) => void;
     setDictationAutoSend: (enabled: boolean) => void;
     setSttProvider: (provider: 'local' | 'openai-compatible') => void;
     setSttServerUrl: (url: string) => void;
     setSttModel: (model: string) => void;
     setSttEndpointPath: (path: string) => void;
+    setSttKeyProvider: (providerId: string) => void;
     setSttLocalModel: (model: string) => void;
     setSttLanguage: (lang: string) => void;
     setSttCorrectTranscript: (enabled: boolean) => void;
@@ -167,12 +176,13 @@ export interface ConfigStore {
     invalidateProviderCache: (directory?: string | null) => void;
     setProvider: (providerId: string) => void;
     setModel: (modelId: string) => void;
+    followModel: (providerId: string, modelId: string) => void;
     setCurrentVariant: (variant: string | undefined) => void;
     setCurrentVariantOverride: (override: string | null | undefined, inherited: string | null | undefined) => void;
     cycleCurrentVariant: () => string | undefined;
     getCurrentModelVariants: () => string[];
     getDefaultVariantForModel: (providerId: string, modelId: string, directory?: string | null) => string | undefined;
-    setAgent: (agentName: string | undefined, options?: { keepModel?: boolean }) => void;
+    setAgent: (agentName: string | undefined, options?: SetAgentOptions) => void;
     applyDefaultModelAgentSelection: (options?: { projectDefaultAgent?: string; projectDefaultModel?: string; projectDefaultVariant?: string }) => void;
     resolveDirectoryDefaultSelection: (directory: string) => Promise<DirectoryDefaultSelection | null>;
     dropStaleAutoSelection: () => void;

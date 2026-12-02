@@ -4,7 +4,7 @@
 
 This module owns OpenChamber's lightweight native renderer for the A2UI (Agent-to-User Interface) v0.9/v0.10 wire protocol: JSONL and JSON-array envelope parsing (`protocol.ts`), reactive JSON-Pointer data model binding, OpenChamber's theme-matched React component catalog (`A2uiSurface.tsx`, `A2uiCharts.tsx`, `A2uiQuestionBatch.tsx`), and synthetic reply delivery (`answer.ts`, `replyAnswer.ts`, `ReplyA2uiBlock.tsx`).
 
-The Markdown renderer routes ```` ```a2ui ```` fences through `MarkdownA2uiBlock.tsx`; `openchamber_render` tool calls with `a2ui` route through `message/parts/A2uiPageFrame.tsx`. On-demand schema delivery lives on the server in `packages/web/server/lib/openchamber-control/a2ui-schema.ts`.
+The Markdown renderer routes ```` ```a2ui ```` fences through `MarkdownA2uiBlock.tsx`, registered in `markdown/markdownComponents.ts` (shared by the Streamdown renderer and the native transcript engine, which draws `a2ui` fences as islands in `engine/native/markdown/nativeMarkdown.ts`; `MarkdownCode.tsx` treats them as a custom renderer for export); `openchamber_render` tool calls with `a2ui` route through `message/parts/A2uiPageFrame.tsx`. On-demand schema delivery lives on the server in `packages/web/server/lib/openchamber-control/a2ui-schema.ts`.
 
 ## Invariants
 

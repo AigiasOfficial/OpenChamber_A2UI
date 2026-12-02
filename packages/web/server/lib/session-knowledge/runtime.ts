@@ -99,8 +99,13 @@ export const DISPATCH_GUIDANCE = "To hand work to another session, call tools.op
   + " session.create starts a new session, session.send gives a task to an existing one (session.list finds it by title)."
   + " A session the user wants for themselves, to follow and talk to, is theirs: create it without ownWork. A session you start"
   + " to get part of the work done and collect its answer, also when the user told you to hand that work off, takes"
-  + " ownWork: true: it nests under you, the user does not talk to it, and its answer comes back to you. Smaller pieces"
+  + " ownWork: true: it nests under you, the user does not talk to it, and its answer comes back to you."
+  + " Nesting and ownership come only from session.create with ownWork: true. To get back the answer to a turn you"
+  + " give through session.send or session.fork, pass returnResult: true with the prompt. Smaller pieces"
   + " of your own task go to your subagent tool.";
+
+export const WAKE_REPLY_GUIDANCE = "When a background result or another session wakes you, the chat folds your earlier replies to the same user message into one line each."
+  + " So the reply you end such a turn with repeats what still waits on the user: an unanswered question, a decision, a step only they can take.";
 
 export const directToolsGuidance = (names: string[]) => (names.length === 1
   ? `${names[0]} is a direct tool call: never call it from inside a Code Mode execute script, where it does not exist.`
@@ -162,7 +167,7 @@ export const measureMemoryIndex = ({ global, project }: Pick<MemoryIndex, 'globa
   return { budget: KNOWLEDGE_MAX_LENGTH, used: block.length, omitted };
 };
 
-const buildPinnedBlock = ({ notes, plans }: Pick<KnowledgeInput, 'notes' | 'plans'>) => {
+const buildPinnedBlock = ({ notes, plans }: { notes: KnowledgeNote[]; plans: KnowledgePlan[] }) => {
   const sections = [];
   if (notes.length > 0) {
     const rendered = notes
@@ -193,7 +198,7 @@ export const WORKFLOW_GUIDANCE = 'The openchamber_workflow tool runs a script th
   + ' Start one when the user asks for a workflow.'
   + ' When the task in front of you has many similar independent pieces (a review per file, an audit across many routes, a migration of many files)'
   + ' or needs results cross-checked at that scale, say so and offer a workflow; never start one unasked.'
-  + ' A single feature, a few steps or a short loop over files you can do yourself never gets one.'
+  + ' A single feature, a few steps or a short loop over files never gets one.'
   + ' Every agent runs on your own model unless the script names another, and dozens of agents on a top model cost many times what a cheap one does.'
   + ' So when you propose a workflow, give each phase a model in the same message (look them up with models.list when you have the openchamber tool: tools.openchamber inside execute, or call openchamber directly if execute is unavailable):'
   + ' a cheap one for reading and checking against a fixed list, a strong one where a phase weighs judgement or writes what lands.'
@@ -214,17 +219,18 @@ const directToolNames = ({ rendering, secrets, workflows }: Pick<GuidanceOptions
   workflows ? 'openchamber_workflow' : '',
 ].filter(Boolean);
 
-const buildGuidance = ({ linking, naming, rendering, secrets, workflows, projectActions }: GuidanceOptions) => {
+const buildGuidance = ({ linking, naming, rendering, secrets, workflows, projectActions, lead = false }: GuidanceOptions) => {
   const directTools = directToolNames({ rendering, secrets, workflows });
   return [
     linking ? SESSION_LINK_GUIDANCE : '',
     linking && naming ? WORK_NAME_GUIDANCE : '',
-    linking ? DISPATCH_GUIDANCE : '',
+    linking && !lead ? DISPATCH_GUIDANCE : '',
+    linking && !lead ? WAKE_REPLY_GUIDANCE : '',
     rendering ? A2UI_POINTER_GUIDANCE : '',
     rendering ? RENDER_PAGE_GUIDANCE : '',
     rendering ? REPLY_COMMAND_GUIDANCE : '',
     secrets ? SECRET_REQUEST_GUIDANCE : '',
-    workflows ? WORKFLOW_GUIDANCE : '',
+    workflows && !lead ? WORKFLOW_GUIDANCE : '',
     projectActions ? PROJECT_ACTIONS_GUIDANCE : '',
     directTools.length > 0 ? directToolsGuidance(directTools) : '',
   ].filter(Boolean).join('\n\n');
@@ -232,10 +238,10 @@ const buildGuidance = ({ linking, naming, rendering, secrets, workflows, project
 
 export const buildKnowledgeEntries = ({ notes, plans, memory, linking = false, naming = false, rendering = false, secrets = false, workflows = false, projectActions = false, checkout = null, responseStyleInstruction, extensions, lead, cogmap }: KnowledgeInput) => {
   const entries: KnowledgeEntries = {
-    [KNOWLEDGE_ENTRY_KEYS.pinned]: truncate(buildPinnedBlock({ notes, plans })),
     [KNOWLEDGE_ENTRY_KEYS.memory]: truncate(buildMemoryBlock(memory)),
-    [KNOWLEDGE_ENTRY_KEYS.guidance]: buildGuidance({ linking, naming, rendering, secrets, workflows, projectActions }),
+    [KNOWLEDGE_ENTRY_KEYS.guidance]: buildGuidance({ linking, naming, rendering, secrets, workflows, projectActions, lead: linking && Boolean(lead) }),
   };
+  if (notes && plans) entries[KNOWLEDGE_ENTRY_KEYS.pinned] = truncate(buildPinnedBlock({ notes, plans }));
   if (responseStyleInstruction !== undefined) {
     entries[KNOWLEDGE_ENTRY_KEYS.responseStyle] = (responseStyleInstruction ?? '').trim();
   }
@@ -307,12 +313,15 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
     };
   };
 
-  const collect = async (directory: string, pins: SessionPins = { notes: [], plans: [] }) => {
+  const collect = async (directory: string, pins: SessionPins | null = { notes: [], plans: [] }) => {
     const projectId = directory ? await resolveProjectId(directory) : '';
 
-    let notes: KnowledgeNote[] = [];
-    let plans: KnowledgePlan[] = [];
-    if (projectId) {
+    let notes: KnowledgeNote[] | undefined = [];
+    let plans: KnowledgePlan[] | undefined = [];
+    if (!pins) {
+      notes = undefined;
+      plans = undefined;
+    } else if (projectId && (pins.notes.length > 0 || pins.plans.length > 0)) {
       try {
         const context = await projectContextRuntime.readContext(projectId);
         const noteIds = new Set(pins.notes);
@@ -328,8 +337,8 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
           }
         }));
       } catch {
-        notes = [];
-        plans = [];
+        notes = undefined;
+        plans = undefined;
       }
     }
 
@@ -424,7 +433,7 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
     if (!instructionEntries || !sessionId) return false;
     try {
       const session = await readStoredSession(sessionId).catch(() => null);
-      const { toolHost, ...collected } = await collect(directory, readPins(session));
+      const { toolHost, ...collected } = await collect(directory, session ? readPins(session) : null);
       const entries: Partial<KnowledgeEntries> = buildKnowledgeEntries({
         ...collected,
         responseStyleInstruction,

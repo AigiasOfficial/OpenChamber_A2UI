@@ -94,13 +94,14 @@ import { useGuestPages, usePhoneGuestPanelModes } from '@/hooks/useGuestSurfaces
 import { phoneGuestPanelModes } from '@/lib/guests/phone';
 import { useGuestsStore } from '@/lib/guests/store';
 import { isPluginContextPanelMode, pluginModeFromId } from '@/lib/surfaces/modes';
-import { DedicatedMobileAppProvider, type MobileAppActions } from './mobileAppContext';
+import { MobileAppScope, type MobileAppActions } from './MobileAppScope';
 import { autoConnectLastInstance, getAutoConnectTargetLabel, logMobileConnectEvent, reprobeActiveConnection, suppressAutoConnectUntilManualConnect, switchToSavedInstance, type AutoConnectOutcome } from './mobileConnections';
 import { isCapacitorMobileApp, useAndroidParentSessionBack, useMobileBackHandlers, useMobileWebBackButton, useNativeMobileChrome, useNativeMobileLifecycle } from './mobileNativeChrome';
 import { reconnectAppForTransportSwitch, resetAppForRuntimeEndpointChange } from './runtimeEndpointReset';
 import { useAppFontEffects } from './useAppFontEffects';
 import { useFontsReady } from './useFontsReady';
-import { useDeepLinkHandlers, useDeepLinkSource } from './deepLinkNavigation';
+import { useDeepLinkSource } from './deepLinkNavigation';
+import { useMobileDeepLinkHandlers } from './useMobileDeepLinkHandlers';
 import { useEdgeSwipe } from './useEdgeSwipe';
 import { useMobileChatInsets } from '@/lib/mobileChatInsets';
 import { useNativePushRegistration } from './useNativePushRegistration';
@@ -203,7 +204,6 @@ const MobileShell: React.FC<{ onActiveConnectionDeleted: () => void }> = ({ onAc
     if (openGuestPageId && !guestPage) useUIStore.getState().setOpenGuestPage(null);
   }, [guestPage, openGuestPageId]);
   const closeGuestPage = React.useCallback(() => useUIStore.getState().setOpenGuestPage(null), []);
-  const setSettingsPage = useUIStore((state) => state.setSettingsPage);
   const updateAvailable = useUpdateStore((state) => state.available);
   const updateRuntimeType = useUpdateStore((state) => state.runtimeType);
   const showCapacitorOnlyFeatures = React.useMemo(() => isCapacitorMobileApp(), []);
@@ -388,48 +388,20 @@ const MobileShell: React.FC<{ onActiveConnectionDeleted: () => void }> = ({ onAc
     return () => root.classList.remove('oc-keep-draft-starters');
   }, [hasHardwareKeyboard, isTabletLayout, isPortrait]);
 
-  const mobileActions = React.useMemo<MobileAppActions>(
-    () => ({
-      openChanges: ({ diffPath, staged, scope, turnId, sessionId, directory } = {}) => {
-        openChangesSurface(diffPath ? { path: diffPath, staged: staged === true, scope, turnId, sessionId, directory } : null);
-      },
-      openFiles: () => openFilesSurface(),
-      openSourceBoard: () => openSurface('board'),
-      openPlan: setOpenPlan,
-      openReceivedPage: setOpenReceivedPage,
-    }),
-    [openChangesSurface, openFilesSurface, openSurface],
-  );
-
-  const deepLinkHandlers = React.useMemo(
-    () => ({
-      openSessions: () => {
-        if (isTabletLayout) setSidebarOpen(true);
-        else setSessionsSheetOpen(true);
-      },
-      openView: (target: 'files' | 'mcp' | 'instances' | 'update') => {
-        if (target === 'files') {
-          openFilesSurface();
-          return;
-        }
-        if (target === 'mcp') {
-          setWorkspaceTab('status');
-          setWorkspaceOpen(true);
-          return;
-        }
-        openSurface(target);
-      },
-      openChanges: ({ path, staged }: { path?: string; staged?: boolean } = {}) => {
-        openChangesSurface(path ? { path, staged: staged === true } : null);
-      },
-      openSettings: (section?: string) => {
-        if (section) setSettingsPage(section as Parameters<typeof setSettingsPage>[0]);
-        openSettingsSurface(section ? 'page-content' : 'nav');
-      },
-    }),
-    [isTabletLayout, openChangesSurface, openFilesSurface, openSettingsSurface, openSurface, setSettingsPage],
-  );
-  useDeepLinkHandlers(deepLinkHandlers);
+  const showChat = useMobileDeepLinkHandlers({
+    isTabletLayout, workspaceAsPanel, setSidebarOpen, setSessionsSheetOpen, setWorkspaceTab, setWorkspaceOpen, setOpenReceivedPage,
+    openSurface, openFilesSurface, openChangesSurface, openSettingsSurface, closeSurface, closeGuestPage, closeWorkspace,
+  });
+  const mobileActions = React.useMemo<MobileAppActions>(() => ({
+    showChat,
+    openChanges: ({ diffPath, staged, scope, turnId, sessionId, directory } = {}) => {
+      openChangesSurface(diffPath ? { path: diffPath, staged: staged === true, scope, turnId, sessionId, directory } : null);
+    },
+    openFiles: () => openFilesSurface(),
+    openSourceBoard: () => openSurface('board'),
+    openPlan: setOpenPlan,
+    openReceivedPage: setOpenReceivedPage,
+  }), [showChat, openChangesSurface, openFilesSurface, openSurface]);
 
   const chatMainRef = React.useRef<HTMLElement>(null);
   const openSessionsFromEdge = () => {
@@ -530,7 +502,7 @@ const MobileShell: React.FC<{ onActiveConnectionDeleted: () => void }> = ({ onAc
 
 
   return (
-    <DedicatedMobileAppProvider actions={mobileActions}>
+    <MobileAppScope actions={mobileActions}>
       <div
         className="oc-mobile-app-shell main-content-safe-area oc-side-safe-area flex h-[100dvh] flex-row bg-background text-foreground"
         data-page-scroll-lock="true"
@@ -631,7 +603,7 @@ const MobileShell: React.FC<{ onActiveConnectionDeleted: () => void }> = ({ onAc
           >
             <ErrorBoundary>
               <MobileWorkspaceDrawer
-                open={workspaceAsPanel ? workspaceSlide.placed : workspaceOpen}
+                open={workspaceAsPanel ? workspaceSlide.placed : workspaceOpen} closing={!workspaceOpen}
                 onClose={closeWorkspace}
                 tab={workspaceTab}
                 onTabChange={setWorkspaceTab}
@@ -850,7 +822,7 @@ const MobileShell: React.FC<{ onActiveConnectionDeleted: () => void }> = ({ onAc
           </MobileFullscreenSurface>
         ) : null}
       </div>
-    </DedicatedMobileAppProvider>
+    </MobileAppScope>
   );
 };
 

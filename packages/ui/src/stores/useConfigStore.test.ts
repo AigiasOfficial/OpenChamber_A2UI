@@ -1201,65 +1201,61 @@ describe('useConfigStore provider persistence', () => {
     expect(state.currentVariant).toBe('high');
   });
 
-  test('[issue-5933] a manual model pick survives picking an agent that configures a model', () => {
-    const sessionId = 'ses_5933_manual_model_survives_agent';
+  test('[issue-3391] a model picked for one agent stays with it and never replaces another agent\'s pinned model', () => {
+    const sessionId = 'ses_3391_pick_stays_with_agent';
     useSessionUIStore.setState({ currentSessionId: sessionId });
     useConfigStore.setState({
       activeDirectoryKey: DIRECTORY,
-      providers: [
-        provider('openai', 'gpt-5.5', ['low', 'high']),
-        provider('anthropic', 'claude-3', ['low', 'high']),
+      providers: [provider('openai', 'sol'), provider('google', 'terra'), provider('anthropic', 'claude-3')],
+      agents: [
+        testAgent('build', { model: { providerID: 'openai', modelID: 'sol' } }),
+        testAgent('build-terra', { model: { providerID: 'google', modelID: 'terra' } }),
+        testAgent('plan'),
       ],
-      agents: [testAgent('plan', { model: { providerID: 'openai', modelID: 'gpt-5.5' } })],
-      settingsDefaultModel: 'openai/gpt-5.5',
-      // Restores also mark the model manual; the pending pick records intent.
+      currentAgentName: 'build',
       currentProviderId: 'anthropic',
       currentModelId: 'claude-3',
-      currentVariant: undefined,
+      selectionSource: 'manual',
+      directoryScoped: {},
+    });
+    // The least a pick records (the mobile list and the favorite-model shortcuts write only this).
+    useSelectionStore.getState().saveSessionModelSelection(sessionId, 'anthropic', 'claude-3');
+    useSelectionStore.getState().pickSessionModel(sessionId, 'anthropic', 'claude-3');
+
+    useConfigStore.getState().setAgent('build-terra');
+    expect(useConfigStore.getState().currentModelId).toBe('terra');
+    expect(useSelectionStore.getState().getAgentModelForSession(sessionId, 'build-terra')).toBe(null);
+    expect(useSelectionStore.getState().getSessionModelPick(sessionId)).toBe(null);
+    expect(useSelectionStore.getState().getSessionModelSelection(sessionId)).toEqual({ providerId: 'google', modelId: 'terra' });
+
+    useConfigStore.getState().setAgent('build');
+    expect(useConfigStore.getState().currentModelId).toBe('claude-3');
+
+    // An agent without a pinned model still carries the manual model (#2531).
+    useConfigStore.getState().setAgent('plan');
+    expect(useConfigStore.getState().currentModelId).toBe('claude-3');
+
+    useConfigStore.getState().setAgent('build-terra');
+    expect(useConfigStore.getState().currentModelId).toBe('terra');
+  });
+
+  test('[issue-3391] a draft model pick does not replace the next agent\'s pinned model', () => {
+    useSessionUIStore.setState({ currentSessionId: null });
+    useConfigStore.setState({
+      activeDirectoryKey: DIRECTORY,
+      providers: [provider('anthropic', 'claude-3'), provider('openai', 'gpt-5.5')],
+      agents: [testAgent('plan', { model: { providerID: 'openai', modelID: 'gpt-5.5' } })],
+      currentProviderId: 'anthropic',
+      currentModelId: 'claude-3',
       selectionSource: 'manual',
       directoryScoped: {},
     });
 
-    useSelectionStore.getState().pickSessionModel(sessionId, 'anthropic', 'claude-3');
-    // Picking an agent must not move the session off the model the user chose.
     useConfigStore.getState().setAgent('plan');
 
-    const state = useConfigStore.getState();
-    expect(state.currentProviderId).toBe('anthropic');
-    expect(state.currentModelId).toBe('claude-3');
-    expect(state.selectionSource).toBe('manual');
-    expect(useSelectionStore.getState().getAgentModelForSession(sessionId, 'plan')).toEqual({
-      providerId: 'anthropic',
-      modelId: 'claude-3',
-    });
+    expect(useConfigStore.getState().currentModelId).toBe('gpt-5.5');
+    expect(useConfigStore.getState().selectionSource).toBe('auto');
   });
-
-  for (const scenario of ['older override', 'undiscovered pinned model', 'restored selection', 'draft pick']) {
-    test(`[issue-5933] model precedence with ${scenario}`, () => {
-      const sessionId = 'ses_5933_precedence';
-      useSessionUIStore.setState({ currentSessionId: scenario === 'draft pick' ? null : sessionId });
-      useConfigStore.setState({
-        activeDirectoryKey: DIRECTORY,
-        providers: [provider('anthropic', 'claude-3', ['low', 'high']), provider('openai', 'gpt-5.5')],
-        agents: [testAgent('plan', { model: {
-          providerID: 'openai', modelID: scenario === 'undiscovered pinned model' ? 'not-discovered' : 'gpt-5.5',
-        } })],
-        settingsDefaultModel: 'openai/gpt-5.5',
-        currentProviderId: 'anthropic', currentModelId: 'claude-3', selectionSource: 'manual',
-        currentVariant: 'high', currentVariantSelection: { override: 'high', inherited: 'low' },
-      });
-      const selection = useSelectionStore.getState();
-      if (scenario === 'older override') selection.saveAgentModelForSession(sessionId, 'plan', 'openai', 'gpt-5.5');
-      if (scenario !== 'restored selection') selection.pickSessionModel(sessionId, 'anthropic', 'claude-3');
-      else selection.saveSessionModelSelection(sessionId, 'anthropic', 'claude-3');
-
-      useConfigStore.getState().setAgent('plan');
-
-      expect(useConfigStore.getState().currentModelId).toBe(scenario === 'restored selection' ? 'gpt-5.5' : 'claude-3');
-      expect(useConfigStore.getState().selectionSource).toBe(scenario === 'restored selection' ? 'auto' : 'manual');
-      expect(useConfigStore.getState().currentVariant).toBe(scenario === 'restored selection' ? undefined : 'high');
-    });
-  }
 
   test('[issue-4601] the settings effort stays with the settings model', () => {
     const sessionId = 'ses_4601_settings_effort';
@@ -1813,6 +1809,154 @@ describe('useConfigStore provider persistence', () => {
     expect(useSelectionStore.getState().getAgentModelForSession(sessionId, 'plan')).toEqual({
       providerId: 'anthropic',
       modelId: 'claude-sonnet',
+    });
+  });
+
+  describe('[issue-6058] keeping the model and level on an agent switch', () => {
+    const SESSION = 'ses_6058_keep_model';
+    const sonnet = provider('anthropic', 'sonnet', ['low', 'high']);
+    const opus = provider('openai', 'opus', ['low', 'medium', 'high']);
+
+    const onPlanWithSonnetLow = (agents: Agent[]) => {
+      useSessionUIStore.setState({ currentSessionId: SESSION });
+      useConfigStore.setState({
+        activeDirectoryKey: DIRECTORY,
+        providers: [sonnet, opus],
+        agents,
+        settingsDefaultModel: 'openai/opus',
+        settingsDefaultVariant: 'high',
+        currentAgentName: 'plan',
+        currentProviderId: 'anthropic',
+        currentModelId: 'sonnet',
+        currentVariant: 'low',
+        currentVariantSelection: { override: 'low', inherited: undefined },
+        selectionSource: 'manual',
+        directoryScoped: {},
+      });
+    };
+    const shown = () => {
+      const state = useConfigStore.getState();
+      return [state.currentAgentName, `${state.currentProviderId}/${state.currentModelId}`, state.currentVariant];
+    };
+
+    afterEach(() => {
+      useUIStore.setState({ keepModelOnAgentSwitch: false });
+    });
+
+    test('a switch keeps what is on screen even when the session remembers another model for that agent', () => {
+      onPlanWithSonnetLow([testAgent('plan'), testAgent('build')]);
+      // Build ran on Opus/high earlier in this session.
+      useSelectionStore.getState().saveAgentModelForSession(SESSION, 'build', 'openai', 'opus');
+      useSelectionStore.getState().saveAgentModelVariantForSession(SESSION, 'build', 'openai', 'opus', 'high');
+      useSelectionStore.getState().saveAgentModelVariantForSession(SESSION, 'build', 'anthropic', 'sonnet', 'high');
+      useUIStore.setState({ keepModelOnAgentSwitch: true, lastUsedEfforts: {} });
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+
+      expect(shown()).toEqual(['build', 'anthropic/sonnet', 'low']);
+      // Recorded for Build too, so reopening the session or the composer's
+      // per-agent restore shows the same pair instead of Opus/high.
+      const selection = useSelectionStore.getState();
+      expect(selection.getAgentModelForSession(SESSION, 'build')).toEqual({ providerId: 'anthropic', modelId: 'sonnet' });
+      expect(selection.getAgentModelVariantForSession(SESSION, 'build', 'anthropic', 'sonnet')).toBe('low');
+      expect(selection.getSessionModelSelection(SESSION)).toEqual({ providerId: 'anthropic', modelId: 'sonnet' });
+      // Carrying a level is not choosing one: the model's memory stays as it was.
+      expect(useUIStore.getState().lastUsedEfforts).toEqual({});
+    });
+
+    test('an agent that pins a model still brings it, and one whose pin is not listed keeps what is on screen', () => {
+      onPlanWithSonnetLow([
+        testAgent('plan'),
+        testAgent('build', { model: { providerID: 'openai', modelID: 'opus' }, variant: 'medium' }),
+        testAgent('review', { model: { providerID: 'gone', modelID: 'removed' } }),
+      ]);
+      // Sonnet was picked on Build earlier in this session; the pin still wins.
+      useSelectionStore.getState().saveAgentModelForSession(SESSION, 'build', 'anthropic', 'sonnet');
+      useUIStore.setState({ keepModelOnAgentSwitch: true });
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+      expect(shown()).toEqual(['build', 'openai/opus', 'medium']);
+      // ModelControls' per-agent restore reads this right after the switch.
+      expect(useSelectionStore.getState().getAgentModelForSession(SESSION, 'build')).toEqual({ providerId: 'openai', modelId: 'opus' });
+
+      useConfigStore.getState().setAgent('review', { pick: true });
+      expect(shown()).toEqual(['review', 'openai/opus', 'medium']);
+    });
+
+    test('back on the session agent after a pinned one, the kept model is what the next send switches to', () => {
+      onPlanWithSonnetLow([
+        testAgent('plan'),
+        testAgent('build', { model: { providerID: 'openai', modelID: 'opus' }, variant: 'medium' }),
+      ]);
+      useUIStore.setState({ keepModelOnAgentSwitch: true });
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+      useConfigStore.getState().setAgent('plan', { pick: true });
+
+      expect(shown()).toEqual(['plan', 'openai/opus', 'medium']);
+      // Plan is the record's agent, so no agent pick carries the model: the
+      // model pick has to, or the send keeps the session on Sonnet.
+      expect(useSelectionStore.getState().getSessionModelPick(SESSION)).toEqual({ providerId: 'openai', modelId: 'opus' });
+    });
+
+    test('a draft carries the level an agent pinned for its model as a choice on the next agent', () => {
+      useSessionUIStore.setState({ currentSessionId: null });
+      useConfigStore.setState({
+        activeDirectoryKey: DIRECTORY,
+        providers: [sonnet, opus],
+        agents: [testAgent('plan', { model: { providerID: 'openai', modelID: 'opus' }, variant: 'medium' }), testAgent('build')],
+        settingsDefaultModel: 'anthropic/sonnet',
+        settingsDefaultVariant: 'high',
+        currentAgentName: 'plan',
+        currentProviderId: 'openai',
+        currentModelId: 'opus',
+        currentVariant: 'medium',
+        currentVariantSelection: { override: undefined, inherited: 'medium' },
+        selectionSource: 'auto',
+        directoryScoped: {},
+      });
+      useUIStore.setState({ keepModelOnAgentSwitch: true });
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+
+      expect(shown()).toEqual(['build', 'openai/opus', 'medium']);
+      // Build inherits nothing for Opus, so the level has to travel as a choice.
+      expect(useConfigStore.getState().currentVariantSelection).toEqual({ override: 'medium', inherited: undefined });
+      expect(useConfigStore.getState().directoryScoped[DIRECTORY]?.currentModelId).toBe('opus');
+    });
+
+    test('a level the next agent inherits anyway stays inherited and replaces the level saved for it', () => {
+      onPlanWithSonnetLow([testAgent('plan'), testAgent('build')]);
+      useConfigStore.setState({ settingsDefaultModel: 'anthropic/sonnet', settingsDefaultVariant: 'high', currentVariant: 'high', currentVariantSelection: { override: undefined, inherited: 'high' } });
+      useSelectionStore.getState().saveAgentModelVariantForSession(SESSION, 'build', 'anthropic', 'sonnet', 'low');
+      useUIStore.setState({ keepModelOnAgentSwitch: true });
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+
+      expect(shown()).toEqual(['build', 'anthropic/sonnet', 'high']);
+      expect(useConfigStore.getState().currentVariantSelection).toEqual({ override: undefined, inherited: 'high' });
+      expect(useSelectionStore.getState().getAgentModelVariantForSession(SESSION, 'build', 'anthropic', 'sonnet')).toBe(undefined);
+    });
+
+    test('restoring an open session is no switch: its agent comes back with its own model', () => {
+      onPlanWithSonnetLow([testAgent('plan'), testAgent('build')]);
+      useSelectionStore.getState().saveAgentModelForSession(SESSION, 'build', 'openai', 'opus');
+      useSelectionStore.getState().saveAgentModelVariantForSession(SESSION, 'build', 'openai', 'opus', 'medium');
+      useUIStore.setState({ keepModelOnAgentSwitch: true });
+
+      useConfigStore.getState().setAgent('build');
+
+      expect(shown()).toEqual(['build', 'openai/opus', 'medium']);
+    });
+
+    test('with the setting off the agent gets back its own model and level, as before', () => {
+      onPlanWithSonnetLow([testAgent('plan'), testAgent('build')]);
+      useSelectionStore.getState().saveAgentModelForSession(SESSION, 'build', 'openai', 'opus');
+      useSelectionStore.getState().saveAgentModelVariantForSession(SESSION, 'build', 'openai', 'opus', 'medium');
+
+      useConfigStore.getState().setAgent('build', { pick: true });
+
+      expect(shown()).toEqual(['build', 'openai/opus', 'medium']);
     });
   });
 
@@ -4592,6 +4736,13 @@ describe('getModelMetadata descriptive fallback', () => {
     expect(result?.structured_output).toBeUndefined();
   });
 
+  test('shows no price for a model whose cost holds only context tiers', () => {
+    const live = model('custom', 'tiered');
+    const tiered = { ...live, cost: [{ tier: { type: 'context' as const, size: 200000 }, input: 6, output: 22, cache: { read: 0, write: 0 } }] };
+    useConfigStore.setState({ providers: [{ ...provider('custom'), models: [tiered] }], modelsMetadata: new Map() });
+    expect(useConfigStore.getState().getModelMetadata('custom', 'tiered')?.cost).toBeUndefined();
+  });
+
   test('uses provider canonical when the model has none', () => {
     const live = provider('agent-openai', 'gpt-6.1-sol');
     useConfigStore.setState({
@@ -5151,5 +5302,48 @@ describe('voice endpoint path settings', () => {
 
     expect(useConfigStore.getState().sttEndpointPath).toBe('/speech_to_text');
     expect(localStorage.getItem('sttEndpointPath')).toBe('/speech_to_text');
+  });
+});
+
+describe('voice key provider settings', () => {
+  beforeEach(() => {
+    storage = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: makeStorage() });
+    useConfigStore.setState({ openaiCompatibleKeyProvider: undefined, sttKeyProvider: undefined });
+  });
+
+  test('starts with no choice, so the provider whose address matches can be selected', () => {
+    expect(useConfigStore.getState().openaiCompatibleKeyProvider).toBeUndefined();
+    expect(useConfigStore.getState().sttKeyProvider).toBeUndefined();
+  });
+
+  test('keeps the custom server choice in local storage, and none as a choice of its own', () => {
+    useConfigStore.getState().setOpenaiCompatibleKeyProvider('gateway');
+    expect(useConfigStore.getState().openaiCompatibleKeyProvider).toBe('gateway');
+    expect(localStorage.getItem('openaiCompatibleKeyProvider')).toBe('gateway');
+
+    useConfigStore.getState().setOpenaiCompatibleKeyProvider('');
+    expect(useConfigStore.getState().openaiCompatibleKeyProvider).toBe('');
+    expect(localStorage.getItem('openaiCompatibleKeyProvider')).toBe('');
+  });
+
+  test('keeps the stt choice in local storage, apart from the speech choice', () => {
+    useConfigStore.getState().setSttKeyProvider('gateway');
+
+    expect(useConfigStore.getState().sttKeyProvider).toBe('gateway');
+    expect(localStorage.getItem('sttKeyProvider')).toBe('gateway');
+    expect(useConfigStore.getState().openaiCompatibleKeyProvider).toBeUndefined();
+    expect(localStorage.getItem('openaiCompatibleKeyProvider')).toBeNull();
+  });
+
+  test('the stt choice of one instance, including None, does not carry over to an instance with no choice', () => {
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://stt-choice-a.example', runtimeKey: 'stt-choice-a' });
+    useConfigStore.getState().setSttKeyProvider('');
+    expect(useConfigStore.getState().sttKeyProvider).toBe('');
+
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://stt-choice-b.example', runtimeKey: 'stt-choice-b' });
+
+    expect(useConfigStore.getState().sttKeyProvider).toBeUndefined();
+    expect(localStorage.getItem('sttKeyProvider')).toBeNull();
   });
 });

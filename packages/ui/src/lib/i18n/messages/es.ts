@@ -13,10 +13,12 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { connectionUnavailableI18n } from './connection-unavailable.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -64,10 +66,14 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
+import { chatExchangeI18n } from './chat-exchange.i18n';
+import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { subagentsI18n } from './subagents.i18n';
 import { sessionReferencesI18n } from './session-references.i18n';
@@ -130,13 +136,12 @@ export const dict: Record<I18nKey, string> = {
   'commitComparison.loadError': 'No se pudieron cargar los commits',
   'commitComparison.noCommits': 'No se encontraron commits',
   'commitComparison.emptyDiff': 'No hay cambios en este commit',
-  'chat.liveActivity.title': 'Actividad',
-  'chat.liveActivity.moreRows': '+{count} más',
   'chat.liveActivity.changedFile': '{count} archivo modificado',
   'chat.liveActivity.changedFiles': '{count} archivos modificados',
-  'chat.liveActivity.explored': 'Código explorado',
+  'chat.liveActivity.working': 'Trabajando…',
   'chat.liveActivity.ranCommand': '{count} comando ejecutado',
   'chat.liveActivity.ranCommands': '{count} comandos ejecutados',
+  'chat.liveActivity.explored': 'Código explorado',
   'chat.liveActivity.researched': 'Investigación en la web realizada',
   'chat.liveActivity.usedSubagent': '{count} subagente utilizado',
   'chat.liveActivity.usedSubagents': '{count} subagentes utilizados',
@@ -182,7 +187,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.identity': 'Identidad para este servidor',
   'gitView.hydration.authorizationNeeded': 'Algunos submódulos o archivos LFS están en servidores a los que OpenChamber aún no llega. Elige una identidad para cada uno y descarga de nuevo.',
   'gitView.hydration.chooseEndpoint': 'Elige un servidor',
-  'gitView.hydration.lfsMissing': 'Git LFS no está instalado. Instala git-lfs y descarga de nuevo.',
+  'gitView.hydration.lfsMissing': 'Instala Git LFS en el servidor si hace falta. Ejecuta git lfs install con la cuenta que ejecuta OpenChamber y vuelve a descargar.',
   'gitView.hydration.kind.submodule': 'Submódulo',
   'gitView.hydration.kind.lfs': 'Git LFS',
   'gitView.hydration.status.succeeded': 'Completado',
@@ -190,7 +195,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.status.cancelled': 'Cancelado',
   'gitView.hydration.status.authorization-required': 'Autorización necesaria',
   'gitView.hydration.status.invalid': 'Configuración no válida',
-  'gitView.hydration.status.client-missing': 'Git LFS no instalado',
+  'gitView.hydration.status.client-missing': 'Hay que configurar Git LFS',
   'gitView.hydration.status.not-needed': 'No es necesario',
   'gitView.publish.title': 'Publicar',
   'gitView.publish.pushTo': 'Push a…',
@@ -227,10 +232,12 @@ export const dict: Record<I18nKey, string> = {
   ...fileContentSearchI18n.es,
   ...fileEditorAidsI18n.es,
   ...htmlRenderI18n.es,
+  ...browserAuthI18n.es,
   ...documentToolbarI18n.es,
   ...uiBlocksI18n.es,
   ...updateDialogCanaryI18n.es, ...updateIdleI18n.es,
   ...aboutReleaseNotesI18n.es,
+  ...connectionUnavailableI18n.es,
   ...updateCheckErrorsI18n.es,
   ...secretRequestI18n.es,
   ...questionsInChatI18n.es,
@@ -277,10 +284,14 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n.es,
   ...integrationsCatalogI18n['es'],
   ...diffFindI18n['es'],
+  ...diffReviewedI18n['es'],
+  ...gitRepositoriesI18n['es'],
   ...contextWindowI18n['es'],
   ...markdownOutlineI18n['es'],
   ...markdownGithubI18n['es'],
   ...autocompleteScopeI18n['es'],
+  ...chatExchangeI18n['es'],
+  ...integrateConflictI18n['es'],
   ...workflowsI18n['es'],
   ...subagentsI18n['es'],
   ...sessionReferencesI18n['es'],
@@ -440,10 +451,6 @@ export const dict: Record<I18nKey, string> = {
   "mobile.menu.update": "Actualizar",
   "mobile.menu.settings": "Ajustes",
   "mobile.sessions.newChatCta": "Nuevo chat en {project}",
-  "mobile.sessions.dateGroup.today": "Hoy",
-  "mobile.sessions.dateGroup.yesterday": "Ayer",
-  "mobile.sessions.dateGroup.thisWeek": "Antes esta semana",
-  "mobile.sessions.dateGroup.older": "Más antiguos",
   "mobile.sessions.section.worktrees": "Worktrees",
   "mobile.sessions.section.otherProjects": "Cambiar de proyecto",
   "mobile.sessions.section.projects": "Proyectos",
@@ -485,6 +492,7 @@ export const dict: Record<I18nKey, string> = {
   "mobile.sessions.showMore": "Mostrar {count} más",
   "mobile.sessions.search.section.archived": "Archivadas",
   "mobile.sessions.clearSearchAria": "Limpiar búsqueda",
+  "mobile.sessions.showAllAria": "Mostrar todas las sesiones",
   "mobile.header.noProject": "Selecciona un proyecto",
   "mobile.header.activeSession": "Sesión activa",
   "mobile.header.noSession": "No hay sesión activa",
@@ -748,6 +756,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.empty.noMatches.description": "Inténtalo con un título o una rama diferente.",
   "sessions.sidebar.activity.chatsTitle": "Chats",
   "sessions.sidebar.activity.chatsEmpty": "Aún no hay chats.",
+  "sessions.sidebar.timeline.noSessionsYet": "Sin sesiones aún",
   "chat.chatInput.chooseProject": "Elegir proyecto",
   "sessions.sidebar.header.projectDisplay.label": "Mostrar proyectos",
   "sessions.sidebar.header.projectDisplay.all": "Todos los proyectos",
@@ -882,6 +891,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.session.export.dialog.confirm": "Exportar",
   "sessions.sidebar.session.status.active": "Sesión activa",
   "sessions.sidebar.session.status.unread": "Actualizaciones no leídas",
+  'sessions.sidebar.session.status.failed': 'El último turno falló',
   "sessions.sidebar.session.status.backgroundSubagent": "Subagente en ejecución en segundo plano",
   "sessions.sidebar.session.status.backgroundCommand": "Comando en ejecución en segundo plano",
   "sessions.sidebar.session.status.backgroundImage": "Imagen generándose en segundo plano",
@@ -891,6 +901,8 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.session.status.movingToWorktree": "Moviendo la sesión a un worktree nuevo",
   "sessions.sidebar.session.status.permissionRequired": "Permiso requerido",
   "sessions.sidebar.session.status.questionPending": "Pregunta pendiente",
+  "sessions.sidebar.session.status.permissionRequiredOpen": "Permiso requerido. Abre la sesión que lo pide",
+  "sessions.sidebar.session.status.questionPendingOpen": "Pregunta pendiente. Abre la sesión que lo pide",
   "sessions.sidebar.session.status.activeFor": "Activa desde hace {duration}",
   "sessions.sidebar.session.status.lastTurnDuration": "El último turno duró {duration}",
   "sessions.sidebar.session.subsessions.collapse": "Colapsar subsesiones",
@@ -1269,7 +1281,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.stashes.actions.pop": "Pop",
   "gitView.stashes.actions.stashCurrent": "Stash current changes",
   "gitView.stashes.actions.stashCurrentWithCount": "Stash {count} files",
-  "gitView.stashes.confirm.drop": "Drop {ref}?",
+  "gitView.stashes.confirm.drop": "Drop {name}?",
   "gitView.stashes.description": "Save, restore, and clean up Git stashes for this repository.",
   "gitView.stashes.empty.list": "No stashes yet.",
   "gitView.stashes.empty.search": "No matching stashes.",
@@ -1333,7 +1345,7 @@ export const dict: Record<I18nKey, string> = {
   "worktree.bootstrap.toast.failed": "Error al configurar el worktree",
   "worktree.bootstrap.toast.failedDescription": "El worktree se creó, pero la configuración en segundo plano no terminó.",
   'worktree.bootstrap.toast.authorizationRequired': 'OpenChamber no llega al repositorio o a sus submódulos. Configura el acceso en Configurar repositorio y vuelve a intentarlo.',
-  "worktree.bootstrap.toast.lfsClientMissing": "Instala Git LFS en el servidor y vuelve a configurar el worktree.",
+  "worktree.bootstrap.toast.lfsClientMissing": "Instala Git LFS en el servidor si hace falta. Ejecuta git lfs install en el servidor con la cuenta que ejecuta OpenChamber y vuelve a intentar la configuración del worktree.",
   "worktree.bootstrap.toast.invalidConfiguration": "Revisa la configuración de submódulos y Git LFS del repositorio, y vuelve a intentarlo.",
   "worktree.bootstrap.toast.repositoryTooManyFiles": "El repositorio tiene demasiados archivos.",
   "worktree.bootstrap.toast.branchNameConflict": "El nombre de la rama choca con una rama existente: el mismo nombre o uno anidado dentro del otro. Cambia el nombre de la rama y vuelve a crear el worktree.",
@@ -1600,6 +1612,7 @@ export const dict: Record<I18nKey, string> = {
   "walkthrough.blocked.emptyDiff.description": "Todavía no hay cambios en este ámbito.",
   "walkthrough.blocked.contextTooSmall.title": "Este diff es demasiado grande para el modelo actual",
   "walkthrough.blocked.contextTooSmall.description": "{model} admite unos {available} mil caracteres y este diff necesita unos {required} mil. No se recorta nada: elige un modelo con más contexto.",
+  "walkthrough.blocked.contextTooSmall.descriptionRefused": "{model} rechazó este diff porque es demasiado largo. Elige un modelo con más contexto o revisa un ámbito más reducido.",
   "walkthrough.blocked.structuredOutput.title": "Este modelo no puede generar salida estructurada",
   "walkthrough.blocked.structuredOutput.description": "{model} no admite las respuestas estructuradas que necesita un recorrido.",
   "walkthrough.blocked.chooseModel": "Elige el modelo pequeño",
@@ -1667,6 +1680,7 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.crashed": "Esta página dejó de responder",
   "contextPanel.browser.crashedHint": "La página falló varias veces seguidas. Recarga para volver a intentarlo.",
   "contextPanel.browser.devServers.title": "Servidores de desarrollo activos",
+  "contextPanel.browser.devServers.otherFolders": "Otros",
   "projectActions.toast.multipleServers": "Se iniciaron varios servidores: elige uno en el panel del navegador",
   "contextPanel.browser.devServers.justStarted": "Recién iniciados",
   "contextPanel.browser.devServers.unavailable": "No se pudieron comprobar los servidores de desarrollo activos.",
@@ -1676,6 +1690,7 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.annotate.intro": "Esta es una selección anotada del navegador integrado.",
   "contextPanel.browser.annotate.attached": "Anotación adjuntada al chat",
   "contextPanel.browser.annotate.noSession": "Abre una sesión de chat antes de adjuntar una anotación",
+  "contextPanel.browser.annotate.readOnly": "Este chat es de solo lectura, así que no se le pueden adjuntar anotaciones",
   "contextPanel.browser.annotate.noPage": "Carga una página antes de anotar",
   "contextPanel.browser.annotate.failed": "No se pudo anotar esta página",
   "contextPanel.browser.annotate.tool.element": "Elemento",
@@ -1727,6 +1742,7 @@ export const dict: Record<I18nKey, string> = {
   "sidebarFilesTree.toast.revealFailed": "No se pudo revelar la ruta",
   "sidebarFilesTree.toast.filenameRequired": "El nombre de archivo es obligatorio",
   "sidebarFilesTree.toast.writeNotSupported": "La escritura no es compatible",
+  "sidebarFilesTree.toast.createNotSupported": "Este servidor no puede crear archivos de forma segura. Actualiza OpenChamber en él para usar Nuevo archivo",
   "sidebarFilesTree.toast.fileCreated": "Archivo creado",
   "sidebarFilesTree.toast.operationFailed": "No se pudo completar la operación",
   "sidebarFilesTree.toast.uploaded": "Archivos subidos",
@@ -2400,6 +2416,9 @@ export const dict: Record<I18nKey, string> = {
   "session.githubPrPicker.empty.noPullRequestsFound": "No se encontraron PR",
   "session.githubPrPicker.loading.pullRequests": "Cargando PR...",
   "session.githubPrPicker.actions.loadMore": "Cargar más",
+  "session.githubPrPicker.filter.group.repository": "Repositorio",
+  "session.githubPrPicker.filter.group.author": "Autor",
+  "session.githubPrPicker.filter.clearAll": "Borrar filtros",
   "session.newWorktree.title": "Nuevo worktree",
   "session.newWorktree.mode.newBranch": "Nueva rama",
   "session.newWorktree.mode.existingBranch": "Rama existente",
@@ -2542,6 +2561,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.revert.toast.undo": "Revertido a {preview}",
   "chat.revert.toast.redo": "Rehecho",
   "chat.revert.toast.restored": "Todos los mensajes restaurados",
+  "chat.revert.toast.filesUnchanged": "Chat revertido. Los archivos no se modificaron.",
   "chat.toast.opencodeRestartInterrupted.title": "Conversación interrumpida",
   "chat.toast.opencodeRestartInterrupted.description": "OpenCode se reinició mientras aún se estaba generando una respuesta. Envía un mensaje para continuar.",
   "chat.toast.opencodeRestartInterrupted.autoResumeDescription": "OpenCode se reinició mientras aún se estaba generando una respuesta. La conversación se reanudará automáticamente; envía un mensaje si no lo hace.",
@@ -2674,6 +2694,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.textSelection.title.saveInsightToNotes": "Guardar texto seleccionado en notas",
   "chat.messageBody.actions.revertAria": "Volver a este mensaje",
   "chat.messageBody.actions.revert": "Volver desde aquí",
+  "chat.messageBody.status.waitingForAgent": "Esperando al agente",
   "chat.messageBody.actions.forkAria": "Bifurcar desde este mensaje",
   "chat.messageBody.actions.fork": "Bifurcar desde aquí",
   "chat.messageBody.actions.copyMessageAria": "Copiar texto del mensaje",
@@ -2762,6 +2783,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.chatInput.toast.sendAttachmentsFailed": "No se pudieron enviar los adjuntos. Intenta con menos archivos o imágenes más pequeñas.",
   "chat.chatInput.toast.messageSendFailed": "El mensaje no se pudo enviar. Los adjuntos se restauraron.",
   "chat.chatInput.toast.agentUnavailable": "El agente \"{agent}\" no está disponible en la carpeta de esta sesión. Elige otro agente y vuelve a enviar.",
+  "chat.chatInput.toast.skillLoadFailed": "La habilidad \"{skill}\" no se cargó desde su servidor MCP. Comprueba en Ajustes que el servidor esté conectado y vuelve a enviar.",
   "chat.chatInput.toast.noModelSelected": "Selecciona un proveedor y un modelo antes de enviar.",
   "chat.chatInput.toast.clipboardAttachFailed": "No se pudo adjuntar la imagen desde el portapapeles",
   "chat.chatInput.toast.clipboardTextAttachFailed": "No se pudo adjuntar el texto pegado como archivo",
@@ -3280,6 +3302,7 @@ export const dict: Record<I18nKey, string> = {
   "relayConnection.limitReached.title": "El Relay rechazó la conexión",
   "relayConnection.limitReached.description": "Demasiados dispositivos o reconexiones para esta instancia. Cierra OpenChamber en otro dispositivo o espera un minuto y vuelve a intentarlo.",
   "relayConnection.limitReached.retry": "Reintentar",
+  "miniChat.window.title": "Minichat",
   "miniChat.header.newSession": "Nueva sesión",
   "miniChat.header.session": "Sesión",
   "miniChat.header.defaultAgent": "Agente predeterminado",

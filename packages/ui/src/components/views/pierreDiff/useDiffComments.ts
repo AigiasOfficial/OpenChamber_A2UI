@@ -18,6 +18,7 @@ interface DiffCommentsInput {
   modified: string;
   incomingFileDiff: FileDiffMetadata | undefined;
   fileName: string | undefined;
+  commentLabel?: string;
   language: string;
   commentOrigin: DiffCommentOrigin | undefined;
   enableComments: boolean;
@@ -31,6 +32,7 @@ export const useDiffComments = ({
   modified,
   incomingFileDiff,
   fileName,
+  commentLabel,
   language,
   commentOrigin,
   enableComments,
@@ -44,7 +46,7 @@ export const useDiffComments = ({
   ), [incomingFileDiff, modified, original]);
   const diffCommentController = useInlineCommentController<SelectedLineRange>({
     source: 'diff',
-    fileLabel: fileName || 'unknown',
+    fileLabel: commentLabel || fileName || 'unknown',
     origin: commentOrigin,
     language,
     getCodeForRange: (range) => extractSelectedCode(original, modified, incomingFileDiff, range),
@@ -85,6 +87,7 @@ export const useDiffComments = ({
   const fileDrafts = useMemo(() => diffDrafts.filter((draft) => !isWholeFileComment(draft)), [diffDrafts]);
 
   const review = useChangeRequestReviewContext();
+  const reviewUnavailable = review?.readFailed === true && !review.state;
   const reviewItems = useMemo<ReviewLineItem[]>(() => {
     if (!review?.state || !fileName) return [];
     const onLine = <T extends { path: string; line: number | null }>(entry: T): entry is T & { line: number } => (
@@ -111,7 +114,7 @@ export const useDiffComments = ({
   const selectionSide = selection?.side;
   const selectionCrossesSides = Boolean(selection?.endSide && selection.endSide !== selection.side);
   const reviewField = useMemo(() => {
-    if (!review || !fileName || selectionCrossesSides) return undefined;
+    if (!review?.canWrite || !fileName || selectionCrossesSides) return undefined;
     return {
       add: async (text: string, range?: SelectedLineRange) => {
         const target = range ?? selectionRef.current;
@@ -241,6 +244,7 @@ export const useDiffComments = ({
     deleteDraft,
     fileDrafts,
     review,
+    reviewUnavailable,
     reviewItems,
     reviewField,
     excerptOf,

@@ -1,10 +1,9 @@
+import { fetchWithOutboundProxy } from '../../outbound-proxy.js';
 import { z } from 'zod';
 import { readOpenCodeCredentials } from '../../opencode/auth.js';
 import type { LegacyAuthFile } from '../../opencode/auth.js';
 import type { UsageWindow } from '../utils/contracts.js';
 import {
-  getAuthEntry,
-  normalizeAuthEntry,
   buildResult,
   toUsageWindow,
   toNumber,
@@ -15,6 +14,7 @@ import {
   formatMoney
 } from '../utils/index.js';
 import { readCodexCliLogin, signInEmailOf } from './codex-cli.js';
+import { codexCredentialEntry } from './codex-credential.js';
 
 interface CodexFields {
   access?: unknown;
@@ -55,15 +55,11 @@ type UsageHeaders = {
 
 export const providerId = 'codex';
 export const providerName = 'Codex';
-const aliases = ['openai', 'codex', 'chatgpt'];
 
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
 const REQUEST_TIMEOUT_MS = 15_000;
 
-export const isConfigured = (auth: LegacyAuthFile) => {
-  const entry = asFields(normalizeAuthEntry(getAuthEntry(auth, aliases)));
-  return Boolean(entry?.access || entry?.token);
-};
+export const isConfigured = (auth: LegacyAuthFile) => Boolean(codexCredentialEntry(auth));
 
 const requestUsage = ({ accessToken, accountId }: UsageCredential) => {
   const headers: UsageHeaders = {
@@ -71,7 +67,7 @@ const requestUsage = ({ accessToken, accountId }: UsageCredential) => {
     'Content-Type': 'application/json'
   };
   if (accountId) headers['ChatGPT-Account-Id'] = `${accountId}`;
-  return fetch(USAGE_URL, {
+  return fetchWithOutboundProxy(USAGE_URL, {
     method: 'GET',
     redirect: 'error',
     headers,
@@ -166,7 +162,7 @@ const usageFromCodexCli = async () => {
 
 export const fetchQuota = async () => {
   const auth = await readOpenCodeCredentials();
-  const entry = asFields(normalizeAuthEntry(getAuthEntry(auth, aliases)));
+  const entry = codexCredentialEntry(auth);
   const accessToken = entry?.access ?? entry?.token;
   const accountId = entry?.accountId;
 

@@ -155,11 +155,11 @@ describe("translateWireEvent", () => {
     })
     expect(events[0]).toEqual({
       type: "message.updated",
-      properties: { info: { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 1000 }, metadata: { source: "chat" } } },
+      properties: { info: { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 1000 }, metadata: { source: "chat" }, pending: true } },
     })
     expect(events[1]).toMatchObject({
       type: "message.parts.replaced",
-      properties: { messageID: "msg_u", parts: [{ id: partIds.userText("msg_u"), type: "text", text: "hi" }] },
+      properties: { messageID: "msg_u", parts: [{ id: partIds.userText("msg_u"), type: "text", text: "hi" }], whilePending: true },
     })
   })
 
@@ -176,7 +176,7 @@ describe("translateWireEvent", () => {
     })
     expect(events[0]).toEqual({
       type: "message.updated",
-      properties: { info: { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 1000 }, skills: [{ id: "demo", name: "Demo" }] } },
+      properties: { info: { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 1000 }, skills: [{ id: "demo", name: "Demo" }], pending: true, steer: true } },
     })
   })
 
@@ -197,18 +197,18 @@ describe("translateWireEvent", () => {
     }])
   })
 
-  test("assistant steps create the message, then patch it on completion", () => {
+  test("assistant steps use the request start time, then patch the message on completion", () => {
     const started = translateWireEvent({
       ...base,
       type: "session.step.started",
       durable,
-      data: { sessionID: "ses_1", assistantMessageID: "msg_a", agent: "build", model: { id: "m", providerID: "p" }, started: 1000 },
+      data: { sessionID: "ses_1", assistantMessageID: "msg_a", agent: "build", model: { id: "m", providerID: "p" }, started: 900 },
     })
     expect(started).toEqual([
       {
         type: "message.updated",
         properties: {
-          info: { id: "msg_a", sessionID: "ses_1", role: "assistant", time: { created: 1000 }, agent: "build", providerID: "p", modelID: "m" },
+          info: { id: "msg_a", sessionID: "ses_1", role: "assistant", time: { created: 900 }, agent: "build", providerID: "p", modelID: "m" },
         },
       },
     ])

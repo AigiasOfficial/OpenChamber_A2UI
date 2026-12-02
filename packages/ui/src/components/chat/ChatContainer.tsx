@@ -5,6 +5,8 @@ import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useGlobalSyncStore } from '@/sync/global-sync-store';
 import { useSessionSelector } from '@/sync/sync-context';
+import { useSessionRecordRefresh } from '@/sync/use-sync';
+import { isCachedTranscriptRecord } from '@/sync/transcript-cache';
 import ChatEmptyState from './ChatEmptyState';
 import { type MessageListHandle } from './MessageList';
 import { useScrollShadow } from '@/components/ui/useScrollShadow';
@@ -156,6 +158,13 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         effectiveSessionDirectory,
         columnRootRef,
     });
+    const sessionBeingCreated = useSessionUIStore((s) => (currentSessionId ? s.pendingDraftSends.has(currentSessionId) : false));
+    useSessionRecordRefresh({
+        sessionID: currentSessionId ?? null,
+        directory: effectiveSessionDirectory ?? null,
+        ownsContextSources: active && !pinned && chatSurfaceMode !== 'mini-chat',
+        hasRenderableSnapshot: hasRenderableSessionSnapshot && !sessionBeingCreated,
+    }, sync.refreshSessionRecord);
     const messageListRef = React.useRef<MessageListHandle | null>(null);
 
     const hideReturnToParent = pinned && currentSessionId === pinnedOrigin?.sessionId;
@@ -175,6 +184,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         onIsAtEndChange,
         onListMetricsChange,
         onManualNavigation,
+        takeViewport,
         restoreSnapshot,
         onTimelineDataChange,
         goToBottom,
@@ -299,6 +309,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         isDesktopExpandedInput,
         isSessionHydrating,
         messageCount: sessionMessages.length,
+        showsCachedRows: sessionMessages.some((message) => isCachedTranscriptRecord(message.info)),
         sessionIsWorking,
         spaceStopped,
         effectiveSessionDirectory,
@@ -382,7 +393,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                 <div
                     ref={chatRootRef}
                     data-composer-bound
-                    data-live-tail={sessionStatusForCurrent.type === 'busy' && isFollowingProgrammatically ? 'true' : undefined}
+                    data-live-tail={(sessionStatusForCurrent.type === 'busy' || sessionStatusForCurrent.type === 'retry') && isFollowingProgrammatically ? 'true' : undefined}
                     className="relative flex min-w-0 flex-1 flex-col h-full bg-background"
                 >
                     <ReturnToParentButton
@@ -401,6 +412,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                                 sessionId={currentSessionId}
                                 scrollNode={scrollNode}
                                 focusRequest={chatSearch.focusRequest}
+                                onTakeViewport={takeViewport}
                                 onClose={closeChatSearch}
                             />
                         </div>

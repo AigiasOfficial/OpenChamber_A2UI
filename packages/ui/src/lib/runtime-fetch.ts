@@ -267,6 +267,7 @@ const coalesceReadKey = (method: string, url: string, hasSignal: boolean, header
   if (hasSignal) return null;
   if (method !== 'GET') return null;
   if (url.includes('/event')) return null;
+  if (url.includes('/api/config/settings')) return null;
   if (!COALESCE_READ_PATH.test(url)) return null;
   return `GET ${url}\u0000${headers.get('x-opencode-directory') ?? ''}`;
 };
@@ -357,6 +358,12 @@ let fetchBypassingRuntimeBridgeImpl: typeof fetch | null = null;
 export const fetchBypassingRuntimeBridge = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => (
   (fetchBypassingRuntimeBridgeImpl ?? globalThis.fetch.bind(globalThis))(input, init)
 );
+
+export const readBundledTextAsset = async (url: string): Promise<string> => {
+  const response = await fetchBypassingRuntimeBridge(url);
+  if (!response.ok) throw new Error(`bundled asset answered ${response.status}`);
+  return response.text();
+};
 
 export const installRuntimeFetchBridge = (): void => {
   if (runtimeFetchBridgeInstalled || typeof window === 'undefined') return;
