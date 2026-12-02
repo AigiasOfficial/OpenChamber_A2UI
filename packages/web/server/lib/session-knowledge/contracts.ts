@@ -59,7 +59,7 @@ export interface KnowledgeInput {
   responseStyleInstruction?: string | null | undefined;
   extensions?: string | undefined;
   lead?: { brief: string | null | undefined } | null | undefined;
-  cogmap?: { active: boolean; pacing: 'auto' | 'collab' } | null | undefined;
+  cogmap?: { active: boolean; pacing: 'auto' | 'collab'; maxNodes?: number | null } | null | undefined;
 }
 
 export interface KnowledgeEntries {
@@ -119,7 +119,7 @@ export interface SessionKnowledgeDependencies {
   hasProjectActions?: (directory: string) => boolean | Promise<boolean>;
   readExtensionInstructions?: (directory: string) => Promise<string | null>;
   readLeadBrief?: ((sessionId: string) => Promise<string | null>) | null;
-  readCogMapMode?: ((sessionId: string) => Promise<{ active: boolean; pacing: 'auto' | 'collab' } | null>) | null;
+  readCogMapMode?: ((sessionId: string) => Promise<{ active: boolean; pacing: 'auto' | 'collab'; maxNodes?: number | null } | null>) | null;
   readSessionMetadata?: ((sessionId: string) => Promise<SessionMetadata | undefined>) | null;
   persistSessionMetadata?: ((sessionId: string, directory: string, patch: {
     openchamber: { project_context_pins: SessionPins };

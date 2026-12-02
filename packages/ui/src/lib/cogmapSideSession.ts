@@ -35,6 +35,7 @@ export type StartCogMapSideSessionInput = {
   parentSessionId: string;
   directory: string;
   pacing: CogMapPacing;
+  maxNodes?: number | null;
 };
 
 /**
@@ -45,6 +46,7 @@ export type StartCogMapSideSessionInput = {
  */
 export async function startCogMapSideSession(input: StartCogMapSideSessionInput): Promise<string> {
   const { parentSessionId, directory, pacing } = input;
+  const maxNodes = input.maxNodes ?? null;
   const store = useCogMapStore.getState();
   if (store.startingByParent[parentSessionId]) throw new Error('Cognitive Map session is already starting');
   const expectedRuntimeKey = getRuntimeKey();
@@ -77,8 +79,8 @@ export async function startCogMapSideSession(input: StartCogMapSideSessionInput)
 
       // The server writes the mode guidance for the fork before this resolves, so the
       // agent sees the modeling rules on its very first turn.
-      await useCogMapStore.getState().setSessionMode(forked.id, { active: true, pacing, directory: sessionDirectory });
-      await dispatchCogMapStart({ sessionId: forked.id, directory: sessionDirectory, pacing });
+      await useCogMapStore.getState().setSessionMode(forked.id, { active: true, pacing, maxNodes, directory: sessionDirectory });
+      await dispatchCogMapStart({ sessionId: forked.id, directory: sessionDirectory, pacing, maxNodes });
     } catch (error) {
       await sessionActions.patchSessionMetadata(parentSessionId, directory, (metadata) =>
         withoutCogMapSessionLink(metadata, forked.id), expectedRuntimeKey).catch(() => undefined);

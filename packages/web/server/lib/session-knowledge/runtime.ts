@@ -252,7 +252,7 @@ export const buildKnowledgeEntries = ({ notes, plans, memory, linking = false, n
   if (!rendering || !cogmap?.active) {
     entries[KNOWLEDGE_ENTRY_KEYS.cogmap] = '';
   } else {
-    entries[KNOWLEDGE_ENTRY_KEYS.cogmap] = buildCogMapModeGuidance(cogmap.pacing);
+    entries[KNOWLEDGE_ENTRY_KEYS.cogmap] = buildCogMapModeGuidance(cogmap.pacing, cogmap.maxNodes ?? null);
   }
   return entries;
 };
@@ -460,10 +460,16 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
     return true;
   };
 
-  const syncCogMapMode = async (sessionId: string, directory: string, active: boolean, pacing: 'auto' | 'collab') => {
+  const syncCogMapMode = async (
+    sessionId: string,
+    directory: string,
+    active: boolean,
+    pacing: 'auto' | 'collab',
+    maxNodes: number | null = null,
+  ) => {
     if (!instructionEntries || !sessionId || !directory) return false;
     if (active) {
-      await instructionEntries.put(sessionId, directory, KNOWLEDGE_ENTRY_KEYS.cogmap, buildCogMapModeGuidance(pacing));
+      await instructionEntries.put(sessionId, directory, KNOWLEDGE_ENTRY_KEYS.cogmap, buildCogMapModeGuidance(pacing, maxNodes));
     } else {
       await instructionEntries.remove(sessionId, directory, KNOWLEDGE_ENTRY_KEYS.cogmap);
     }

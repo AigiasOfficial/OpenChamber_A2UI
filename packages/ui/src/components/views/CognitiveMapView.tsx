@@ -18,10 +18,13 @@ import { getCogMapOriginalSessionID, getCogMapSessionID } from '@/lib/sessionCog
 import { cn } from '@/lib/utils';
 import { getZoneView, type ContextZone } from '@/lib/workspace/zones';
 import {
+  COGMAP_MAX_NODE_LIMIT,
+  COGMAP_MIN_NODE_LIMIT,
   cogMapFreshKey,
   dispatchCogMapHandoff,
   dispatchCogMapLaddering,
   dispatchCogMapPrompt,
+  normalizeCogMapMaxNodes,
   useCogMapStore,
 } from '@/stores/useCogMapStore';
 import { normalizeContextPanelDirectoryKey } from '@/stores/ui/contextTabs';
@@ -50,6 +53,45 @@ function useLiveSession(sessionId: string | null): Session | undefined {
   return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+function CogMapMaxNodesInput({ value, label, hint, onCommit }: {
+  value: number | null;
+  label: string;
+  hint: string;
+  onCommit: (next: number | null) => void;
+}) {
+  const [draft, setDraft] = React.useState(value === null ? '' : String(value));
+  const commit = () => {
+    const next = normalizeCogMapMaxNodes(draft);
+    setDraft(next === null ? '' : String(next));
+    onCommit(next);
+  };
+  return (
+    <label className="inline-flex items-center gap-1.5 typography-micro text-muted-foreground" title={hint}>
+      <span className="whitespace-nowrap">{label}</span>
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={COGMAP_MIN_NODE_LIMIT}
+        max={COGMAP_MAX_NODE_LIMIT}
+        step={1}
+        value={draft}
+        placeholder="∞"
+        aria-label={label}
+        data-cogmap-max-nodes=""
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+        }}
+        className="h-6 w-16 px-1.5 text-xs tabular-nums"
+      />
+    </label>
+  );
+}
+
 /**
  * Cognitive Map panel. Maps are built in a hidden side session forked from the current
  * chat, so the main chat never sees laddering loops; "Back to chat" hands one compact
@@ -75,6 +117,8 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
   const starting = useCogMapStore((state) => (parentSessionId ? Boolean(state.startingByParent[parentSessionId]) : false));
   const startPacing = useCogMapStore((state) => state.startPacing);
   const setStartPacing = useCogMapStore((state) => state.setStartPacing);
+  const startMaxNodes = useCogMapStore((state) => state.startMaxNodes);
+  const setStartMaxNodes = useCogMapStore((state) => state.setStartMaxNodes);
   const fetchSessionMaps = useCogMapStore((state) => state.fetchSessionMaps);
   const mutateMap = useCogMapStore((state) => state.mutateMap);
   const setSessionMode = useCogMapStore((state) => state.setSessionMode);
@@ -157,18 +201,30 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
   }, [activeMap, lastSyncedByKey, sideSessionId]);
 
   const pacing: CogMapPacing = sideState?.pacing ?? startPacing;
+  const maxNodes: number | null = sideState ? (sideState.maxNodes ?? null) : startMaxNodes;
 
   const handleStart = React.useCallback(async (options?: { replace?: boolean }) => {
     if (!parentSessionId || !effectiveDirectory) return;
     if (options?.replace && !window.confirm(t('chat.cogmap.view.restartConfirm'))) return;
     try {
-      await startCogMapSideSession({ parentSessionId, directory: effectiveDirectory, pacing: startPacing });
+      await startCogMapSideSession({ parentSessionId, directory: effectiveDirectory, pacing: startPacing, maxNodes });
       if (viewingSideSession) void setCurrentSession(parentSessionId);
     } catch (error) {
       console.error('[cogmap] failed to start side session', error);
       toast.error(t('chat.cogmap.view.startFailed'));
     }
-  }, [effectiveDirectory, parentSessionId, setCurrentSession, startPacing, t, viewingSideSession]);
+  }, [effectiveDirectory, maxNodes, parentSessionId, setCurrentSession, startPacing, t, viewingSideSession]);
+
+  const commitMaxNodes = React.useCallback((next: number | null) => {
+    setStartMaxNodes(next);
+    if (!sideSessionId || next === maxNodes) return;
+    void setSessionMode(sideSessionId, {
+      active: true,
+      maxNodes: next,
+      activeMapId: activeMap?.id ?? null,
+      directory: effectiveDirectory || null,
+    });
+  }, [activeMap?.id, effectiveDirectory, maxNodes, setSessionMode, setStartMaxNodes, sideSessionId]);
 
   const handleCreateMap = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -283,6 +339,16 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
     </div>
   );
 
+  const maxNodesInput = (
+    <CogMapMaxNodesInput
+      key={maxNodes ?? 'none'}
+      value={maxNodes}
+      label={t('chat.cogmap.view.maxNodesLabel')}
+      hint={t('chat.cogmap.view.maxNodesHint')}
+      onCommit={commitMaxNodes}
+    />
+  );
+
   if (!sideSessionId) {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 bg-background p-6 text-center">
@@ -295,6 +361,7 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
               <span>{t('chat.cogmap.view.pacingLabel')}</span>
               {pacingToggle}
             </div>
+            {maxNodesInput}
             <Button type="button" size="sm" disabled={starting || !effectiveDirectory} onClick={() => void handleStart()}>
               <Icon name={starting ? 'loader-4' : 'brain'} className={cn('size-3.5', starting && 'animate-spin')} />
               {starting ? t('chat.cogmap.view.starting') : t('chat.cogmap.view.start')}
@@ -340,6 +407,7 @@ export const CognitiveMapView: React.FC<CognitiveMapViewProps> = ({ visible = tr
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {maxNodesInput}
           {hasUnsyncedEdits && (
             <span
               className="inline-flex items-center gap-1 rounded-full bg-[var(--status-info-background)] px-2 py-0.5 typography-micro text-[var(--status-info)]"

@@ -2,7 +2,7 @@ import { OpenChamberControlError } from '../openchamber-control/error.js';
 import { analyzeCogMap } from './analyze.js';
 import { serializeCogMapDsl } from './dsl.js';
 import { createCogMapStore, type CogMapStoreDependencies } from './store.js';
-import type { CogMapMutationInput, CogMapOpenEvent, CogMapPacing } from './types.js';
+import type { CogMapModeOptions, CogMapMutationInput, CogMapOpenEvent } from './types.js';
 
 export type {
   CogMapAnalysis,
@@ -12,6 +12,7 @@ export type {
   CogMapEdgeSign,
   CogMapHubMetric,
   CogMapLoop,
+  CogMapModeOptions,
   CogMapMutationInput,
   CogMapMutationSummary,
   CogMapNode,
@@ -26,6 +27,7 @@ export type {
 export { analyzeCogMap } from './analyze.js';
 export { formatCogMapDeltaDsl, parseCogMapDsl, serializeCogMapDsl } from './dsl.js';
 export { buildCogMapModeGuidance, COGMAP_DSL_LEGEND } from './guidance.js';
+export { MAX_NODE_LIMIT, MIN_NODE_LIMIT, normalizeMaxNodes } from './store.js';
 
 export interface CogMapRuntimeDependencies extends CogMapStoreDependencies {
   emitOpen?: (event: CogMapOpenEvent) => number;
@@ -120,7 +122,7 @@ export function createCogMapRuntime(dependencies: CogMapRuntimeDependencies) {
   return {
     getSessionState: store.getSessionState,
     getMap: store.getMap,
-    setMode: (sessionId: string, options: { active?: boolean; pacing?: CogMapPacing; activeMapId?: string | null }) =>
+    setMode: (sessionId: string, options: CogMapModeOptions) =>
       store.setMode(sessionId, options),
     mutateByUser: (sessionId: string, input: CogMapMutationInput, directory?: string | null) =>
       store.mutate(sessionId, input, { author: 'user', directory: directory ?? null }),

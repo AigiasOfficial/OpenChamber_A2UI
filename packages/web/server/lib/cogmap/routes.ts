@@ -2,7 +2,8 @@ import express from 'express';
 import { asControlError } from '../openchamber-control/error.js';
 import type { Application } from '../shared/http-contracts.js';
 import type { createCogMapRuntime } from './index.js';
-import type { CogMapMutationInput, CogMapPacing } from './types.js';
+import { normalizeMaxNodes } from './store.js';
+import type { CogMapModeOptions, CogMapMutationInput, CogMapPacing } from './types.js';
 
 export interface CogMapRoutesOptions {
   cogMapRuntime: ReturnType<typeof createCogMapRuntime>;
@@ -11,6 +12,7 @@ export interface CogMapRoutesOptions {
     directory: string | null;
     active: boolean;
     pacing: CogMapPacing;
+    maxNodes: number | null;
   }) => Promise<void> | void) | undefined;
 }
 
@@ -55,18 +57,20 @@ export const registerCogMapRoutes = (
       const pacing: CogMapPacing | undefined = body.pacing === 'auto' || body.pacing === 'collab' ? body.pacing : undefined;
       const activeMapId = body.activeMapId === null ? null : (asString(body.activeMapId) || undefined);
       const directory = asString(body.directory) || null;
+      const modeOptions: CogMapModeOptions = {};
+      if (active !== undefined) modeOptions.active = active;
+      if (pacing !== undefined) modeOptions.pacing = pacing;
+      if (activeMapId !== undefined) modeOptions.activeMapId = activeMapId;
+      if (body.maxNodes !== undefined) modeOptions.maxNodes = normalizeMaxNodes(Number(body.maxNodes));
 
-      const state = await cogMapRuntime.setMode(sessionId, {
-        ...(active !== undefined ? { active } : {}),
-        ...(pacing !== undefined ? { pacing } : {}),
-        ...(activeMapId !== undefined ? { activeMapId } : {}),
-      });
+      const state = await cogMapRuntime.setMode(sessionId, modeOptions);
 
       await onModeChanged?.({
         sessionId,
         directory,
         active: state.modeActive,
         pacing: state.pacing,
+        maxNodes: state.maxNodes,
       });
 
       return res.json(state);

@@ -1226,7 +1226,7 @@ const sessionKnowledgeRuntime = createManagedSessionKnowledgeRuntime({
   readLeadBrief: sessionLead.readBriefForEntry,
   readCogMapMode: async (sessionId) => {
     const state = await cogMapRuntime.getSessionState(sessionId);
-    return state.modeActive ? { active: true, pacing: state.pacing } : null;
+    return state.modeActive ? { active: true, pacing: state.pacing, maxNodes: state.maxNodes } : null;
   },
   projectContextRuntime,
   agentMemoryRuntime,
@@ -3029,14 +3029,14 @@ async function main(options: WebUiServerOptions = {}) {
     mergeFollowRuntime,
     workflowRuntime,
     cogMapRuntime,
-    onCogMapModeChanged: async ({ sessionId, directory, active, pacing }) => {
+    onCogMapModeChanged: async ({ sessionId, directory, active, pacing, maxNodes }) => {
       const targetDir = directory || (await openChamberControlService.resolveSessionDirectory(sessionId));
       if (targetDir) {
-        await sessionKnowledgeRuntime.syncCogMapMode(sessionId, targetDir, active, pacing).catch(() => {});
+        await sessionKnowledgeRuntime.syncCogMapMode(sessionId, targetDir, active, pacing, maxNodes).catch(() => {});
       }
       broadcastOpenChamberUiEvent({
         type: 'openchamber:cogmap.mode',
-        properties: { sessionId, directory: targetDir ?? null, active, pacing },
+        properties: { sessionId, directory: targetDir ?? null, active, pacing, maxNodes },
       });
     },
   });

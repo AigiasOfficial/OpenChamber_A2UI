@@ -7,6 +7,7 @@ import type {
   CogMapEdge,
   CogMapEdgeAddInput,
   CogMapEdgeSign,
+  CogMapModeOptions,
   CogMapMutationInput,
   CogMapMutationSummary,
   CogMapNode,
@@ -20,6 +21,8 @@ import type {
 } from './types.js';
 
 const MAX_NODES = 150;
+export const MIN_NODE_LIMIT = 3;
+export const MAX_NODE_LIMIT = MAX_NODES;
 const MAX_EDGES = 400;
 const MAX_TITLE_LENGTH = 120;
 const MAX_LABEL_LENGTH = 140;
@@ -100,6 +103,11 @@ function normalizePacing(raw: unknown, fallback: CogMapPacing): CogMapPacing {
   return fallback;
 }
 
+export function normalizeMaxNodes(value: number): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(MAX_NODE_LIMIT, Math.max(MIN_NODE_LIMIT, Math.round(value)));
+}
+
 function nextSequentialId(prefix: string, existing: ReadonlySet<string>): string {
   let num = existing.size + 1;
   while (existing.has(`${prefix}${num}`)) num += 1;
@@ -125,6 +133,7 @@ export function createCogMapStore({
     modeActive: false,
     pacing: 'collab',
     activeMapId: null,
+    maxNodes: null,
     maps: {},
   });
 
@@ -140,6 +149,7 @@ export function createCogMapStore({
           modeActive: parsed.modeActive === true,
           pacing: normalizePacing(parsed.pacing, 'collab'),
           activeMapId: typeof parsed.activeMapId === 'string' ? parsed.activeMapId : null,
+          maxNodes: normalizeMaxNodes(Number(parsed.maxNodes ?? 0)),
           maps: parsed.maps as Record<string, CognitiveMap>,
         };
         cache.set(sessionId, state);
@@ -195,7 +205,7 @@ export function createCogMapStore({
 
   const setMode = async (
     sessionId: string,
-    options: { active?: boolean; pacing?: CogMapPacing; activeMapId?: string | null },
+    options: CogMapModeOptions,
   ): Promise<CogMapSessionState> => {
     const cleanId = trimmedString(sessionId);
     if (!cleanId) throw new OpenChamberControlError('sessionId is required', 400);
@@ -206,6 +216,7 @@ export function createCogMapStore({
         modeActive: options.active !== undefined ? options.active : state.modeActive,
         pacing: options.pacing !== undefined ? normalizePacing(options.pacing, state.pacing) : state.pacing,
         activeMapId: options.activeMapId !== undefined ? options.activeMapId : state.activeMapId,
+        maxNodes: options.maxNodes !== undefined ? normalizeMaxNodes(options.maxNodes ?? 0) : state.maxNodes,
       };
       cache.set(cleanId, next);
       await persistSession(next);
@@ -422,6 +433,17 @@ export function createCogMapStore({
           edges.push(edge);
           addedEdges.push({ id, from, to, sign });
         }
+      }
+
+      const nodeLimit = state.maxNodes;
+      const previousCount = existing?.nodes.length ?? 0;
+      if (options.author === 'agent' && nodeLimit !== null && nodes.length > nodeLimit && nodes.length > previousCount) {
+        throw new OpenChamberControlError(
+          `Node limit: the user allows at most ${nodeLimit} nodes per map and this change would leave ${nodes.length}. `
+            + 'Keep only the most significant concepts: add fewer nodes, merge related ones, '
+            + 'or remove less important nodes with removeNodeIds in the same call.',
+          400,
+        );
       }
 
       const keepLoop = (key: string) => key.split(',').every((id) => existingNodeIds.has(id));

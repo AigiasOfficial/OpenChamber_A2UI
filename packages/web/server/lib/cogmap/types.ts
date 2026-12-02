@@ -49,7 +49,15 @@ export interface CogMapSessionState {
   modeActive: boolean;
   pacing: CogMapPacing;
   activeMapId: string | null;
+  maxNodes: number | null;
   maps: Record<string, CognitiveMap>;
+}
+
+export interface CogMapModeOptions {
+  active?: boolean;
+  pacing?: CogMapPacing;
+  activeMapId?: string | null;
+  maxNodes?: number | null;
 }
 
 export interface CogMapNodeAddInput {
