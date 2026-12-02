@@ -13,10 +13,12 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { connectionUnavailableI18n } from './connection-unavailable.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -64,10 +66,14 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
+import { chatExchangeI18n } from './chat-exchange.i18n';
+import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { subagentsI18n } from './subagents.i18n';
 import { sessionReferencesI18n } from './session-references.i18n';
@@ -130,13 +136,12 @@ export const dict: Record<I18nKey, string> = {
   'commitComparison.loadError': '无法加载提交',
   'commitComparison.noCommits': '未找到提交',
   'commitComparison.emptyDiff': '此提交没有更改',
-  'chat.liveActivity.title': '活动',
-  'chat.liveActivity.moreRows': '还有 {count} 项',
   'chat.liveActivity.changedFile': '更改了 {count} 个文件',
   'chat.liveActivity.changedFiles': '更改了 {count} 个文件',
-  'chat.liveActivity.explored': '探索了代码库',
+  'chat.liveActivity.working': '工作中…',
   'chat.liveActivity.ranCommand': '运行了 {count} 条命令',
   'chat.liveActivity.ranCommands': '运行了 {count} 条命令',
+  'chat.liveActivity.explored': '探索了代码库',
   'chat.liveActivity.researched': '进行了网络研究',
   'chat.liveActivity.usedSubagent': '使用了 {count} 个子智能体',
   'chat.liveActivity.usedSubagents': '使用了 {count} 个子智能体',
@@ -172,7 +177,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.identity': '此服务器的身份',
   'gitView.hydration.authorizationNeeded': '部分子模块或 LFS 文件位于 OpenChamber 还无法到达的服务器上。请为每个选择身份，然后重新下载。',
   'gitView.hydration.chooseEndpoint': '选择服务器',
-  'gitView.hydration.lfsMissing': '未安装 Git LFS。请安装 git-lfs 后重新下载。',
+  'gitView.hydration.lfsMissing': '如有需要，请先在服务器上安装 Git LFS。以运行 OpenChamber 的用户身份执行 git lfs install，然后重新下载。',
   'gitView.hydration.kind.submodule': '子模块',
   'gitView.hydration.kind.lfs': 'Git LFS',
   'gitView.hydration.status.succeeded': '已完成',
@@ -180,7 +185,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.status.cancelled': '已取消',
   'gitView.hydration.status.authorization-required': '需要授权',
   'gitView.hydration.status.invalid': '配置无效',
-  'gitView.hydration.status.client-missing': '未安装 Git LFS',
+  'gitView.hydration.status.client-missing': '需要配置 Git LFS',
   'gitView.hydration.status.not-needed': '无需处理',
   'gitView.publish.title': '发布',
   'gitView.publish.pushTo': '推送到…',
@@ -217,10 +222,12 @@ export const dict: Record<I18nKey, string> = {
   ...fileContentSearchI18n['zh-CN'],
   ...fileEditorAidsI18n['zh-CN'],
   ...htmlRenderI18n['zh-CN'],
+  ...browserAuthI18n['zh-CN'],
   ...documentToolbarI18n['zh-CN'],
   ...uiBlocksI18n['zh-CN'],
   ...updateDialogCanaryI18n['zh-CN'], ...updateIdleI18n['zh-CN'],
   ...aboutReleaseNotesI18n['zh-CN'],
+  ...connectionUnavailableI18n['zh-CN'],
   ...updateCheckErrorsI18n['zh-CN'],
   ...secretRequestI18n['zh-CN'],
   ...questionsInChatI18n['zh-CN'],
@@ -267,10 +274,14 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n['zh-CN'],
   ...integrationsCatalogI18n['zh-CN'],
   ...diffFindI18n['zh-CN'],
+  ...diffReviewedI18n['zh-CN'],
+  ...gitRepositoriesI18n['zh-CN'],
   ...contextWindowI18n['zh-CN'],
   ...markdownOutlineI18n['zh-CN'],
   ...markdownGithubI18n['zh-CN'],
   ...autocompleteScopeI18n['zh-CN'],
+  ...chatExchangeI18n['zh-CN'],
+  ...integrateConflictI18n['zh-CN'],
   ...workflowsI18n['zh-CN'],
   ...subagentsI18n['zh-CN'],
   ...sessionReferencesI18n['zh-CN'],
@@ -430,10 +441,6 @@ export const dict: Record<I18nKey, string> = {
   'mobile.menu.update': '更新',
   'mobile.menu.settings': '设置',
   'mobile.sessions.newChatCta': '在 {project} 中新建会话',
-  'mobile.sessions.dateGroup.today': '今天',
-  'mobile.sessions.dateGroup.yesterday': '昨天',
-  'mobile.sessions.dateGroup.thisWeek': '本周早些时候',
-  'mobile.sessions.dateGroup.older': '更早',
   'mobile.sessions.section.worktrees': '工作树',
   'mobile.sessions.section.otherProjects': '切换项目',
   'mobile.sessions.section.projects': '项目',
@@ -475,6 +482,7 @@ export const dict: Record<I18nKey, string> = {
   'mobile.sessions.showMore': '再显示 {count} 个',
   'mobile.sessions.search.section.archived': '已归档',
   'mobile.sessions.clearSearchAria': '清除搜索',
+  'mobile.sessions.showAllAria': '显示所有会话',
   'mobile.header.noProject': '选择项目',
   'mobile.header.activeSession': '活动会话',
   'mobile.header.noSession': '无活动会话',
@@ -739,6 +747,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': '请尝试其他标题或分支。',
   'sessions.sidebar.activity.chatsTitle': '聊天',
   'sessions.sidebar.activity.chatsEmpty': '暂无聊天。',
+  'sessions.sidebar.timeline.noSessionsYet': '暂无会话',
   'chat.chatInput.chooseProject': '选择项目',
   'sessions.sidebar.header.projectDisplay.label': '显示项目',
   'sessions.sidebar.header.projectDisplay.all': '所有项目',
@@ -878,6 +887,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.export.dialog.confirm': '导出',
   'sessions.sidebar.session.status.active': '会话活跃中',
   'sessions.sidebar.session.status.unread': '有未读更新',
+  'sessions.sidebar.session.status.failed': '上一轮失败',
   'sessions.sidebar.session.status.backgroundSubagent': '子智能体正在后台运行',
   'sessions.sidebar.session.status.backgroundCommand': '命令正在后台运行',
   'sessions.sidebar.session.status.backgroundImage': '图片正在后台生成',
@@ -887,6 +897,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.status.movingToWorktree': '正在将会话移至新工作树',
   'sessions.sidebar.session.status.permissionRequired': '需要权限',
   'sessions.sidebar.session.status.questionPending': '待回答问题',
+  'sessions.sidebar.session.status.permissionRequiredOpen': '需要权限。打开发出请求的会话',
+  'sessions.sidebar.session.status.questionPendingOpen': '待回答问题。打开发出请求的会话',
   'sessions.sidebar.session.status.activeFor': '已活动 {duration}',
   'sessions.sidebar.session.status.lastTurnDuration': '上一轮耗时 {duration}',
   'sessions.sidebar.session.subsessions.collapse': '折叠子会话',
@@ -1275,7 +1287,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.stashes.actions.pop': '弹出',
   'gitView.stashes.actions.stashCurrent': '储藏当前更改',
   'gitView.stashes.actions.stashCurrentWithCount': '储藏 {count} 个文件',
-  'gitView.stashes.confirm.drop': '删除 {ref}？',
+  'gitView.stashes.confirm.drop': '删除 {name}？',
   'gitView.stashes.description': '保存、恢复并清理此仓库中的 Git 储藏。',
   'gitView.stashes.empty.list': '暂无储藏。',
   'gitView.stashes.empty.search': '没有匹配的储藏。',
@@ -1339,7 +1351,7 @@ export const dict: Record<I18nKey, string> = {
   'worktree.bootstrap.toast.failed': '工作树设置失败',
   'worktree.bootstrap.toast.failedDescription': '工作树已创建，但后台设置未完成。',
   'worktree.bootstrap.toast.authorizationRequired': 'OpenChamber 无法到达该仓库或其子模块。请在“配置仓库”中设置访问，然后重试。',
-  'worktree.bootstrap.toast.lfsClientMissing': '请在服务器上安装 Git LFS，然后重试工作树设置。',
+  'worktree.bootstrap.toast.lfsClientMissing': '如有需要，请先在服务器上安装 Git LFS。在服务器上以运行 OpenChamber 的用户身份执行 git lfs install，然后重试工作树设置。',
   'worktree.bootstrap.toast.invalidConfiguration': '请检查仓库的子模块和 Git LFS 配置，然后重试。',
   'worktree.bootstrap.toast.repositoryTooManyFiles': '仓库中的文件太多。',
   'worktree.bootstrap.toast.branchNameConflict': '分支名称与现有分支冲突：名称相同，或其中一个嵌套在另一个之下。请重命名分支，然后重新创建工作树。',
@@ -1610,6 +1622,7 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.blocked.emptyDiff.description': '该范围内暂无改动。',
   'walkthrough.blocked.contextTooSmall.title': '当前模型无法容纳这份差异',
   'walkthrough.blocked.contextTooSmall.description': '{model} 大约可容纳 {available} 千字符，而这份差异约需 {required} 千字符。我们不会截断内容，请改选上下文更大的模型。',
+  'walkthrough.blocked.contextTooSmall.descriptionRefused': '这份差异过长，被 {model} 拒绝。请选择上下文更大的模型，或缩小评审范围。',
   'walkthrough.blocked.structuredOutput.title': '该模型不支持结构化输出',
   'walkthrough.blocked.structuredOutput.description': '{model} 不支持导读所需的结构化响应。',
   'walkthrough.blocked.chooseModel': '选择小模型',
@@ -1677,6 +1690,7 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.crashed': '此页面已停止响应',
   'contextPanel.browser.crashedHint': '页面反复崩溃。请重新加载后再试。',
   'contextPanel.browser.devServers.title': '正在运行的开发服务器',
+  'contextPanel.browser.devServers.otherFolders': '其他',
   'projectActions.toast.multipleServers': '启动了多个服务器 — 请在浏览器面板中选择',
   'contextPanel.browser.devServers.justStarted': '刚刚启动',
   'contextPanel.browser.devServers.unavailable': '无法检查正在运行的开发服务器。',
@@ -1686,6 +1700,7 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.annotate.intro': '这是来自应用内浏览器的标注选区。',
   'contextPanel.browser.annotate.attached': '标注已附加到聊天',
   'contextPanel.browser.annotate.noSession': '附加标注前请先打开聊天会话',
+  'contextPanel.browser.annotate.readOnly': '此聊天为只读，无法附加标注',
   'contextPanel.browser.annotate.noPage': '标注前请先加载页面',
   'contextPanel.browser.annotate.failed': '无法标注此页面',
   'contextPanel.browser.annotate.tool.element': '元素',
@@ -1737,6 +1752,7 @@ export const dict: Record<I18nKey, string> = {
   'sidebarFilesTree.toast.revealFailed': '定位路径失败',
   'sidebarFilesTree.toast.filenameRequired': '文件名不能为空',
   'sidebarFilesTree.toast.writeNotSupported': '不支持写入',
+  'sidebarFilesTree.toast.createNotSupported': '此服务器无法安全地创建文件。请更新该服务器上的 OpenChamber 以使用新建文件',
   'sidebarFilesTree.toast.fileCreated': '文件已创建',
   'sidebarFilesTree.toast.operationFailed': '操作失败',
   'sidebarFilesTree.toast.uploaded': '文件已上传',
@@ -2398,6 +2414,9 @@ export const dict: Record<I18nKey, string> = {
   'session.githubPrPicker.empty.noPullRequestsFound': '未找到 Pull Request',
   'session.githubPrPicker.loading.pullRequests': '正在加载 Pull Request...',
   'session.githubPrPicker.actions.loadMore': '加载更多',
+  'session.githubPrPicker.filter.group.repository': '仓库',
+  'session.githubPrPicker.filter.group.author': '作者',
+  'session.githubPrPicker.filter.clearAll': '清除筛选',
   'session.newWorktree.title': '新建工作树',
   'session.newWorktree.mode.newBranch': '新分支',
   'session.newWorktree.mode.existingBranch': '现有分支',
@@ -2540,6 +2559,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.revert.toast.undo': '已撤回至 {preview}',
   'chat.revert.toast.redo': '已重做',
   'chat.revert.toast.restored': '已恢复全部消息',
+  'chat.revert.toast.filesUnchanged': '已撤回对话。文件未更改。',
   'chat.toast.opencodeRestartInterrupted.title': '聊天已中断',
   'chat.toast.opencodeRestartInterrupted.description': 'OpenCode 在回复仍在生成时重启了。发送一条消息以继续。',
   'chat.toast.opencodeRestartInterrupted.autoResumeDescription': 'OpenCode 在回复仍在生成时重启了。聊天将自动恢复；如果未恢复，请发送一条消息。',
@@ -2672,6 +2692,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.textSelection.title.saveInsightToNotes': '将选中文本保存到笔记',
   'chat.messageBody.actions.revertAria': '回退到这条消息',
   'chat.messageBody.actions.revert': '从此处回退',
+  'chat.messageBody.status.waitingForAgent': '正在等待代理',
   'chat.messageBody.actions.forkAria': '从这条消息分叉',
   'chat.messageBody.actions.fork': '从此处分叉',
   'chat.messageBody.actions.copyMessageAria': '复制消息文本',
@@ -2772,6 +2793,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.sendAttachmentsFailed': '发送附件失败。请尝试更少文件或更小图片。',
   'chat.chatInput.toast.messageSendFailed': '消息发送失败，附件已恢复。',
   'chat.chatInput.toast.agentUnavailable': '此会话的文件夹中没有智能体 "{agent}"。请选择其他智能体后重新发送。',
+  'chat.chatInput.toast.skillLoadFailed': '无法从 MCP 服务器加载技能 "{skill}"。请在设置中确认服务器已连接，然后重新发送。',
   'chat.chatInput.toast.noModelSelected': '发送前请先选择提供商和模型。',
   'chat.chatInput.toast.clipboardAttachFailed': '从剪贴板附加图片失败',
   'chat.chatInput.toast.clipboardTextAttachFailed': '无法将粘贴的文本附加为文件',
@@ -3290,6 +3312,7 @@ export const dict: Record<I18nKey, string> = {
   'relayConnection.limitReached.title': "Relay 拒绝了连接",
   'relayConnection.limitReached.description': "此实例的设备或重连次数过多。请在另一台设备上关闭 OpenChamber，或等待一分钟后重试。",
   'relayConnection.limitReached.retry': "重试",
+  'miniChat.window.title': 'Mini Chat',
   'miniChat.header.newSession': '新会话',
   'miniChat.header.session': '会话',
   'miniChat.header.defaultAgent': '默认智能体',

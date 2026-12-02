@@ -1,7 +1,7 @@
 
 import { z } from 'zod';
 
-import { dedupeCheckRuns, summarizeCheckRuns, summarizeCombinedStatuses } from './checks-summary.js';
+import { dedupeCheckRuns, summarizeChecks } from './checks-summary.js';
 import type { Octokit } from '@octokit/rest';
 import { graphqlAliasesSchema, hasProperty } from './contracts.js';
 import type { GitHubEnvelope } from './contracts.js';
@@ -15,7 +15,7 @@ export type PullSummaryRef = SummaryRef & { queueRemoval?: boolean };
 type PrSummary = NonNullable<ReturnType<typeof toSummary>>;
 type QueueRemoval = { id: string; createdAt: string; reason?: string | null };
 export interface PullSummary {
-  owner: string; repo: string; number: number; state: string; draft: boolean; title: string; headSha: string; base: string;
+  owner: string; repo: string; number: number; state: string; draft: boolean; title: string; headSha: string; head?: string; headRepository?: string; base: string;
   mergeable: boolean | null; mergeableState: string | null; isInMergeQueue: boolean;
   mergeQueueEntry: PrNode['mergeQueueEntry']; autoMergeRequest: PrNode['autoMergeRequest'];
   latestQueueRemoval?: QueueRemoval | null;
@@ -39,6 +39,8 @@ const SUMMARY_FIELDS = `
   mergeQueueEntry { state position }
   autoMergeRequest { enabledAt mergeMethod }
   headRefOid
+  headRefName
+  headRepository { nameWithOwner }
   baseRefName
   comments { totalCount }
   reviews { totalCount }
@@ -164,6 +166,8 @@ const prNodeSchema = z.object({
   mergeQueueEntry: z.object({ state: z.string(), position: z.number().int().nonnegative() }).nullish(),
   autoMergeRequest: z.object({ enabledAt: z.string(), mergeMethod: z.string() }).nullish(),
   headRefOid: z.string(),
+  headRefName: z.string().optional(),
+  headRepository: z.object({ nameWithOwner: z.string() }).nullish(),
   baseRefName: z.string(),
   comments: z.object({ totalCount: z.number().int() }).nullish(),
   reviews: z.object({ totalCount: z.number().int() }).nullish(),
@@ -182,9 +186,7 @@ const prNodeSchema = z.object({
 
 export function summarizeCheckContexts(contexts: CheckContext[]) {
   const { checkRuns, statuses } = splitCheckContexts(contexts);
-  return checkRuns.length > 0
-    ? summarizeCheckRuns(dedupeCheckRuns(checkRuns))
-    : summarizeCombinedStatuses(statuses);
+  return summarizeChecks(dedupeCheckRuns(checkRuns), statuses);
 }
 
 function splitCheckContexts(contexts: CheckContext[]) {
@@ -211,12 +213,12 @@ const PASSING_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 
 function failedCheckNames(contexts: CheckContext[]) {
   const { checkRuns, statuses } = splitCheckContexts(contexts);
-  if (checkRuns.length > 0) {
-    return dedupeCheckRuns(checkRuns)
+  return [...new Set([
+    ...dedupeCheckRuns(checkRuns)
       .filter((run) => run.status !== 'in_progress' && run.status !== 'queued' && run.conclusion && !PASSING_CONCLUSIONS.has(run.conclusion))
-      .map((run) => run.name);
-  }
-  return statuses.filter((status) => status.state === 'failure' || status.state === 'error').map((status) => status.name);
+      .map((run) => run.name),
+    ...statuses.filter((status) => status.state === 'failure' || status.state === 'error').map((status) => status.name),
+  ])];
 }
 
 function recentActivityOf(node: PrNode) {
@@ -339,6 +341,8 @@ function toSummary(ref: SummaryRef, value: GitHubEnvelope['pullRequest'], detail
     autoMergeRequest: node.autoMergeRequest ?? null,
     checks: state === 'open' ? summarizeCheckContexts(contexts) : null,
   };
+  if (node.headRefName) summary.head = node.headRefName;
+  if (node.headRepository) summary.headRepository = node.headRepository.nameWithOwner;
   if (node.comments && node.reviews) summary.activity = node.comments.totalCount + node.reviews.totalCount;
   if (details) {
     summary.failedChecks = state === 'open' ? failedCheckNames(contexts) : [];

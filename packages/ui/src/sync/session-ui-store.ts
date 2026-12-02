@@ -43,9 +43,11 @@ import { waitForWorktreeBootstrap } from "@/lib/worktrees/worktreeBootstrap"
 import { getWorktreeSetupWaitEnabled } from "@/lib/openchamberConfig"
 import { resolveCreatedWorktreeStartDirectory, resolveStartDirectory, resolveWorktreeStartDirectory } from "@/lib/worktrees/worktreeStartDirectory"
 import { resolveProjectForSessionDirectory } from "@/lib/projectResolution"
+import { isCheckoutRoot } from "@/lib/worktrees/integrateCheckouts"
 import type { ReadOnlySessionAssociation } from "@/lib/worktrees/readOnlySessionAssociation"
 import { admitSession, confirmNestedSessionTrust, isSessionAdmitted, nestedLineageProject, resolveAdmittedSessionProject, resolveProjectRefForWorktreeDirectory, withAdmittedLineage } from "./session-admission"
 import { isSessionDirectoryAdmitted } from "./session-admission-rule"
+import { revertAndReportFiles } from "./revert-outcome"
 import {
   getSyncSessions,
   getAllSyncSessions,
@@ -147,7 +149,7 @@ export function resolveGoalObjective(content: string, directory: string | null |
 }
 
 
-export async function routeMessage(params: Pick<SendMessageOptions, "isCurrentRuntime"> & {
+export async function routeMessage(params: Pick<SendMessageOptions, "isCurrentRuntime" | "keepSessionModel" | "keepSessionAgent" | "shownModelFallback"> & {
   runtimeKey?: string
   sessionId: string
   directory?: string | null
@@ -177,12 +179,7 @@ export async function routeMessage(params: Pick<SendMessageOptions, "isCurrentRu
   assertRuntimeCurrent()
   const requestDirectory = params.directory ?? undefined
   const sendDirectory = () => getAuthoritativeSessionDirectory(params.sessionId) ?? requestDirectory
-  const sendSelection = () => resolveCheckedSendSelection(params.sessionId, sendDirectory(), {
-    providerID: params.providerID,
-    modelID: params.modelID,
-    variant: params.variant,
-    agent: params.agent,
-  })
+  const sendSelection = () => resolveCheckedSendSelection(params.sessionId, sendDirectory(), params)
   const contextItems = (params.additionalParts ?? [])
     .filter((part) => part.text.trim().length > 0)
     .map((part) => ({ text: part.text, metadata: part.metadata }))
@@ -274,7 +271,7 @@ export async function routeMessage(params: Pick<SendMessageOptions, "isCurrentRu
     files: sendFiles,
     context: contextItems,
     ready: params.ready,
-    markBusy: params.markBusy,
+    markBusy: params.markBusy, steer: params.delivery === 'steer',
     appendSubmissions: params.appendSubmissions,
     onOptimisticInsert: params.onMessageMinted,
     send: async (messageID, context, commitRevert) => {
@@ -440,7 +437,7 @@ export type SessionUIState = {
   unarchiveSession: (id: string) => Promise<boolean>
   unarchiveSessions: (ids: string[], options?: UnarchiveSessionsOptions) => Promise<{ restoredIds: string[]; failedIds: string[] }>
   updateSessionTitle: (sessionId: string, title: string) => Promise<void>
-  revertToMessage: (sessionId: string, messageId: string, options?: { skipRedoPush?: boolean }) => Promise<void>
+  revertToMessage: (sessionId: string, messageId: string) => Promise<{ filesUnchanged: boolean }>
   forkFromMessage: (sessionId: string, messageId: string) => Promise<void>
   forkAfterMessage: (sessionId: string, messageId: string) => Promise<void>
   handleSlashUndo: (sessionId: string) => Promise<void>
@@ -452,7 +449,6 @@ export type SessionUIState = {
   getLastUserChoice: (sessionId: string) => { agent?: string; providerID?: string; modelID?: string; variant?: string } | null
   getCurrentAgent: (sessionId: string) => string | undefined
   debugSessionMessages: (sessionId: string) => Promise<void>
-  pollForTokenUpdates: () => void
   setSessionDirectory: (sessionId: string, directory: string | null) => void
   adoptAuthoritativeSessionDirectory: (sessionId?: string) => void
 }
@@ -603,7 +599,7 @@ const resolveDraftConfigDirectory = (
   project: { path?: string | null } | null | undefined,
 ): string | null => normalizePath(draft.directoryOverride ?? null)
   ?? normalizePath(project?.path ?? null)
-  ?? (draft.target === "chat" ? getChatsRoot() : null)
+  ?? (draft.target === "chat" ? normalizePath(draft.preparedChatDirectory ?? null) ?? getChatsRoot() : null)
 
 const applyDraftTargetSelectionDefaults = (
   draft: NewSessionDraftState,
@@ -761,8 +757,7 @@ const projectOfWorktreeRoot = (
 ): { id: string; path: string } | null => {
   if (!directory) return null
   const target = normalizePath(directory)
-  const isWorktreeRoot = [...availableWorktreesByProject.values()]
-    .some((worktrees) => worktrees.some((worktree) => normalizePath(worktree.path) === target))
+  const isWorktreeRoot = isCheckoutRoot(availableWorktreesByProject, target)
   return isWorktreeRoot ? resolveProjectRefForWorktreeDirectory(directory, projectId) : null
 }
 
@@ -1218,7 +1213,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         void (async () => {
           const destination = directory ?? resolveGlobalSessionDirectory(await opencodeClient.getSession(id))
           if (!destination || !stillSelected()) return
-          const admitted = await admitSession(id, destination, true)
+          const admitted = await admitSession(id, destination, true, stillSelected)
           if (!admitted || !stillSelected()) return
           get().setCurrentSession(id, admitted, options)
         })().catch((error) => console.warn('[session-admission] Could not open the session:', error))
@@ -1963,7 +1958,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       }
 
       const targetSessionId = capturedTarget?.sessionId ?? options?.sessionId ?? get().currentSessionId
-      const settleModelPick = targetSessionId
+      const settleModelPick = targetSessionId && !options?.keepSessionModel
         ? useSelectionStore.getState().captureSessionModelPickSettlement(targetSessionId, providerID, modelID, capturedRuntimeKey)
         : undefined
       const resumeAfterSend = options?.userInitiated && inputMode !== 'shell' && targetSessionId
@@ -1979,7 +1974,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         useSelectionStore.getState().saveSessionModelSelection(targetSessionId, providerID, modelID)
       }
 
-      if (targetSessionId && effectiveAgent) {
+      if (targetSessionId && effectiveAgent && !options?.keepSessionAgent) {
         useSelectionStore.getState().saveSessionAgentSelection(targetSessionId, effectiveAgent)
         useSelectionStore.getState().saveAgentModelVariantForSession(
           targetSessionId,
@@ -2049,13 +2044,14 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         ? () => useInputHistoryStore.getState().appendSubmissions(historyIdentity, historySubmissions)
         : undefined
 
-      const carriedPick = inputMode !== "shell" && targetSessionId && effectiveAgent
+      const carriedPick = inputMode !== "shell" && targetSessionId && effectiveAgent && !options?.keepSessionAgent
         && useSelectionStore.getState().getSessionAgentPick(targetSessionId) === effectiveAgent
         ? { sessionId: targetSessionId, agent: effectiveAgent }
         : null
+      const keep = { model: options?.keepSessionModel === true, agent: options?.keepSessionAgent === true }
       if (carriedPick) useSelectionStore.getState().settleSessionAgentPick(carriedPick.sessionId, carriedPick.agent)
       const settleSentSelection = targetSessionId
-        ? useSelectionStore.getState().captureSessionSelectionSentSettlement(targetSessionId, providerID, modelID, effectiveAgent, variant)
+        ? useSelectionStore.getState().captureSessionSelectionSentSettlement(targetSessionId, providerID, modelID, effectiveAgent, variant, keep)
         : undefined
       const routed = await routeMessage({
         runtimeKey: capturedRuntimeKey, isCurrentRuntime: isCurrentRuntimeInstance,
@@ -2067,6 +2063,8 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         agent: effectiveAgent,
         agentMentionName,
         variant,
+        keepSessionModel: keep.model, keepSessionAgent: keep.agent,
+        shownModelFallback: options?.shownModelFallback,
         inputMode,
         files,
         appendSubmissions,
@@ -2130,9 +2128,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
     await updateSessionTitleAction(sessionId, title, { byUser: true })
   },
 
-  revertToMessage: async (sessionId, messageId) => {
-    await revertToMessageAction(sessionId, messageId, { refresh: true })
-  },
+  revertToMessage: (sessionId, messageId) => revertAndReportFiles(sessionId, messageId),
 
   handleSlashUndo: async (sessionId) => {
     const messages = getSyncMessages(sessionId)
@@ -2159,7 +2155,8 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       ? String(textPart.text).slice(0, 50) + (textPart.text.length > 50 ? "..." : "")
       : "[No text]"
 
-    await get().revertToMessage(sessionId, targetMessage.id)
+    const { filesUnchanged } = await get().revertToMessage(sessionId, targetMessage.id)
+    if (filesUnchanged) return
 
     const { toast } = await import("sonner")
     const { useI18nStore, formatMessage } = await import("@/lib/i18n/store")
@@ -2180,7 +2177,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
     const targetMessage = revertIndex >= 0 ? userMessages[revertIndex + 1] : undefined
 
     if (targetMessage) {
-      await get().revertToMessage(sessionId, targetMessage.id, { skipRedoPush: true })
+      await revertToMessageAction(sessionId, targetMessage.id, { refresh: true })
       const { toast } = await import("sonner")
       const { useI18nStore, formatMessage } = await import("@/lib/i18n/store")
       const { dictionary } = useI18nStore.getState()
@@ -2377,10 +2374,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         tokens: m.role === "assistant" ? m.tokens : undefined,
       })),
     })
-  },
-
-  pollForTokenUpdates: () => {
-    // Handled by sync system's SSE stream
   },
 
   adoptAuthoritativeSessionDirectory: (sessionId) => {

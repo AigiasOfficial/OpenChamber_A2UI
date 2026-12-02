@@ -165,9 +165,8 @@ export {
   GUEST_LINK_ACTIONS,
   GUEST_LINK_KEY,
   GUEST_LINK_KEYS_MAX,
-  buildLinkUrl,
-  isBuildableLinkTemplate,
 } from './manifest.ts';
+export { buildLinkUrl, isBuildableLinkTemplate, isWildcardLinkOrigin, linkOriginMatches, linkOriginValidator } from './links.ts';
 export {
   GUEST_SESSION_EVENT_TYPES,
   SESSION_EVENT_ERROR_MAX,
@@ -252,8 +251,8 @@ export type {
   ServiceSessionSent,
   ServiceSessionStart,
   ServiceSessionStarted,
-  ServiceSessionStatus,
-  ServiceSessionStopped,
+  ServiceSessionStatus, ServiceSessionStopped,
+  ServiceProviderAccount, ServiceProviderAccounts, ServiceProviderAccountActivation, ServiceProviderAccountActivationResult,
 } from './service-host.ts';
 export {
   GUEST_WAITS_MAX,
@@ -401,8 +400,9 @@ export {
   isGuestPopoverRequest,
 } from './popover.ts';
 export type { GuestPopoverAnchor, GuestPopoverClosedEvent, GuestPopoverContext, GuestPopoverRequest, GuestPopoverSide } from './popover.ts';
-export { GUEST_COMMIT_SHA, GUEST_WALKTHROUGH_BASE_MAX, isGuestCommitSha } from './navigation.ts';
-export type { OpenCommitRequest, OpenWalkthroughRequest } from './navigation.ts';
+export { GUEST_COMMIT_SHA, GUEST_WALKTHROUGH_BASE_MAX, isGuestCommitSha, PROJECT_KNOWLEDGE_TABS } from './navigation.ts';
+export type { OpenCommitRequest, OpenSurfaceOptions, OpenWalkthroughRequest, ProjectKnowledgeTab } from './navigation.ts';
+export type { GuestSessionLinkMessage, GuestSessionUnlinkMessage, SessionLinkRequest, SessionUnlinkRequest } from './session-links.ts';
 export {
   clampAttachRequest,
   clampBadgeCount,
@@ -523,7 +523,6 @@ export type {
   GuestRequestMessage,
   GuestRequestMethod,
   GuestPromptMessage,
-  GuestSessionLinkMessage,
   GuestStartSessionMessage,
   GuestRequestResult,
   GuestSettings,
@@ -752,7 +751,7 @@ export type {
   SourceControlReconcileData, SourceControlReviewerState,
   SourceControlResourceMethod,
   SourceControlVerifyData,
-  SourceControlStatusData,
+  SourceControlStatusData, SourceControlReviewState, SourceControlReviewSummary,
   SourceControlStringForgeUser,
   GuestNotification,
   GuestNotificationKind,
@@ -775,7 +774,7 @@ export type {
   TrackerProviderContainer,
   TrackerProviderContainersData,
   TrackerProviderDataByMethod,
-  TrackerProviderError,
+  TrackerProviderError, TrackerProviderField,
   TrackerProviderInputs,
   TrackerProviderItem,
   TrackerProviderItemData,

@@ -38,10 +38,17 @@ preferences are inputs to these owners.
 - Input handlers read the live document even before React renders the previous
   key. IME composition bypasses autocomplete interception, including WebKit's
   keyCode 229 fallback.
+- A picked command goes into the editor directly. Command rows select on the
+  touch `pointerup` and keep editor focus, so a keyboard that composes the typed
+  word is still composing then, and the controlled writeback skips every write
+  during composition.
 - Shell-mode entry consumes its trigger in the same transaction, including
   mobile keyboard and paste paths, so a later caret write cannot use stale text.
-- Empty-composer history recall edits the newest queued message when present;
-  recalling a copy would queue it twice. Local and extension action commands
+- In normal mode, empty-composer history recall edits the newest queued message
+  when present; recalling a copy would queue it twice. Shell mode leaves the
+  queue alone and recalls the session's shell commands, and a shell submission
+  sends only the typed command without taking queued prompts, so Enter never
+  runs a queued prompt as a command. Local and extension action commands
   execute before attached context or queue items are consumed.
 - A new worktree stays pinned while its list refreshes so target validation
   cannot reset the draft to the project root. Target dialogs retain the project
@@ -73,6 +80,7 @@ preferences are inputs to these owners.
 - Editing a queued message removes it from the queue and restores its complete
   content from the owner, including attachments and armed goal. Scheduled or
   already-delivering items stay outside manual delivery to prevent duplicates.
+- Send and Edit waiting for a queued row's server ID belong to the composer that started them. Leaving that session or runtime cancels the wait quietly. The phone's collapsed and expanded composer share the same scope. Send captures the pending receipt and model at the click, because the optimistic row may be replaced while Send prepares.
 - A queued goal travels with its captured message. A queued-only send leaves
   the normal composer's armed goal and remembered effort unchanged.
 - A question that still holds a turn requires inbox delivery because waiting
@@ -83,7 +91,9 @@ preferences are inputs to these owners.
   recording cannot deliver a transcript to the normal draft.
 - Dictation belongs to its starting draft. Its composed text reaches draft state
   before submission so failure recovery retains it; an absent mobile editor
-  cannot stand in for the pending draft. All dictation exits release submit holds.
+  cannot stand in for the pending draft. A draft moved
+  after Insert and send was confirmed keeps the text unsent. All dictation exits
+  release submit holds.
 - Mobile panel state publishes before blur so keyboard dismissal cannot collapse
   the editor beneath the sheet. Native picker handoffs avoid briefly restoring
   the keyboard between overlays, and iOS focus restoration stays inside the tap.

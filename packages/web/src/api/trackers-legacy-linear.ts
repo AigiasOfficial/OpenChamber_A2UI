@@ -32,6 +32,7 @@ export const BUILT_IN_LINEAR_TRACKER: TrackerDescriptor = {
     children: true,
     labels: true,
     priority: true,
+    fields: false,
     filters: { people: true, priority: true },
     projectMapping: true,
     sessionComments: true,
@@ -59,7 +60,7 @@ const linearPersonSchema = z.object({ name: optionalText, displayName: optionalT
   .nullish()
   .catch(null)
   .transform((person): TrackerPerson | null => {
-    const name = person?.displayName || person?.name || null;
+    const name = person?.name || person?.displayName || null;
     const avatarUrl = person?.avatarUrl ?? null;
     return name || avatarUrl ? { name, avatarUrl } : null;
   });

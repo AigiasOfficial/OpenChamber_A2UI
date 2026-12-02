@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import os from 'node:os';
 import path from 'node:path';
@@ -1112,6 +1112,17 @@ describe('OpenChamber control service', () => {
       expect(client.session.list).toHaveBeenCalledTimes(1);
     });
 
+    it('marks the leads and lists only them, in every project', async () => {
+      const { service, client } = createService();
+      const lead = { openchamber: { lead: { at: 1 } } };
+      client.session.list.mockResolvedValue({ data: [session('lead', { metadata: lead }), session('plain'), session('copy', { parentID: 'lead', metadata: lead })] });
+      const everything = await service.execute('session.list', {}, '/repo');
+      expect(everything.sessions.map(({ id, lead: marked }) => [id, marked])).toEqual([['lead', true], ['plain', undefined]]);
+      const leads = await service.execute('session.list', { leads: true }, '/repo');
+      expect(leads.sessions.map(({ id }) => id)).toEqual(['lead']);
+      expect(client.session.list.mock.calls.at(-1)[0]).not.toHaveProperty('directory');
+    });
+
     it('lists the sessions the caller created with ownWork, with their status, and archives only those', async () => {
       const archive = vi.fn(async () => ({ archived: [], failedIds: [] }));
       const { service, client } = createService();
@@ -1220,6 +1231,20 @@ describe('OpenChamber control service', () => {
       expect(updateSessionMetadata).toHaveBeenCalledTimes(1);
     });
 
+    it('tracks and lists a pinned session in work once the user allows it', async () => {
+      const updateSessionMetadata = vi.fn(async () => ({ changed: true }));
+      const { service, client } = createService({
+        ...withSettings({ sessionWorkIncludesPinned: true }), updateSessionMetadata, isWorktreePinned: async () => true,
+      });
+      const pinned = { metadata: { openchamber: { pinned: { at: 1 }, work: { state: 'open' } } } };
+      client.session.get.mockImplementation(async ({ sessionID }) => session(sessionID, pinned));
+      client.session.list.mockResolvedValue({ data: [session('a', pinned)], cursor: {} });
+
+      await expect(service.execute('session.track', { sessionId: 'a' })).resolves.toMatchObject({ inWork: true });
+      const { sessions } = await service.execute('session.list', { inWork: true });
+      expect(sessions.map(({ id }) => id)).toEqual(['a']);
+    });
+
     it('reports an unknown session and a server that cannot write', async () => {
       const tagged = Object.assign(new Error('Session not found'), { _tag: 'SessionNotFoundError' });
       const { service, client } = createService({ updateSessionMetadata: vi.fn() });
@@ -1306,6 +1331,7 @@ describe('OpenChamber control service', () => {
     });
 
     expect(client.message.list).toHaveBeenCalledTimes(2);
+    expect(client.message.list.mock.calls[0][0]).toEqual({ sessionID: 'ses_1', limit: 200 });
     expect(client.message.list.mock.calls[1][0]).toMatchObject({ sessionID: 'ses_1', cursor: 'cursor-page-2' });
     expect(result.messages.map((message) => message.id)).toEqual([
       'msg_old_user', 'msg_new_user', 'msg_new_assistant',
@@ -1343,6 +1369,54 @@ describe('OpenChamber control service', () => {
     expect(client.message.list.mock.calls[1][0]).toMatchObject({ sessionID: 'ses_1', cursor: 'cursor-page-2' });
     expect(client.message.list.mock.calls[1][0]).not.toHaveProperty('order');
     expect(result.messages.map((message) => message.id)).toEqual(['msg_mid_user', 'msg_new_user']);
+  });
+
+  it('clamps the native page to 200 and returns the newest requested text messages', async () => {
+    const { service, client } = createService();
+    // Newest first: user text, assistant text, then two tool-only records, so a
+    // full page of 200 raw records holds 100 text messages. 420 records hold
+    // more than 201 text messages.
+    const history = Array.from({ length: 420 }, (_, index) => {
+      const id = `msg_${index}`;
+      const created = 420 - index;
+      if (index % 4 === 0) return { id, type: 'user', time: { created }, text: `user ${index}` };
+      if (index % 4 === 1) return { id, type: 'assistant', time: { created, completed: created }, content: [{ type: 'text', text: `assistant ${index}` }] };
+      return { id, type: 'assistant', time: { created }, content: [{ type: 'tool' }] };
+    });
+    const newestTextIds = (limit) => history
+      .filter((record) => record.text || record.content?.some((item) => item.type === 'text'))
+      .slice(0, limit)
+      .map((record) => record.id)
+      .reverse();
+    client.message.list.mockImplementation(async (input) => {
+      if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) throw new Error('native page limit');
+      const offset = input.cursor ? Number(input.cursor) : 0;
+      const data = history.slice(offset, offset + input.limit);
+      const nextOffset = offset + data.length;
+      return { data, cursor: { next: nextOffset < history.length ? String(nextOffset) : undefined } };
+    });
+
+    for (const [requested, pages] of [[51, 1], [200, 2], [201, 3], [10, 1], [50, 1], [1, 1]]) {
+      client.message.list.mockClear();
+      const result = await service.execute('session.messages', {
+        sessionId: 'ses_1', directory: '/repo', role: 'all', limit: requested,
+      });
+      const pageLimit = Math.min(200, Math.max(100, requested * 4));
+      expect(client.message.list.mock.calls.map((call) => call[0])).toEqual(Array.from({ length: pages }, (_, index) => ({
+        sessionID: 'ses_1',
+        limit: pageLimit,
+        ...(index === 0 ? { order: 'desc' } : { cursor: String(index * pageLimit) }),
+      })));
+      expect(result.messages.map((message) => message.id)).toEqual(newestTextIds(requested));
+      expect(result.messages.at(-1)).toMatchObject({ id: 'msg_0', role: 'user' });
+    }
+
+    client.message.list.mockClear();
+    for (const limit of [0, -1, 1.5]) {
+      await expect(service.execute('session.messages', { sessionId: 'ses_1', directory: '/repo', limit }))
+        .rejects.toMatchObject({ statusCode: 400, message: 'limit must be a positive integer' });
+    }
+    expect(client.message.list).not.toHaveBeenCalled();
   });
 
   it('stops paging when the message cursor repeats or a page comes back empty', async () => {
@@ -1739,6 +1813,21 @@ describe('render.page', () => {
 
       expect(result).toMatchObject({ answer: { answered: false, reason: 'ui-not-drawn' } });
       expect(result.note).toContain('Text /markdown: expects string');
+      expect(result.note).toContain('could not draw this ui');
+    });
+
+    it('tells the agent its html page threw, with the errors, so it does not hear about a ui', async () => {
+      const { service, waitForPage } = createWaitingService();
+      const pending = service.execute('render.page', { html: '<main id="app"></main><script>atob("!")</script>', title: 'Pick', awaitAnswer: true }, '/repo', call);
+      await waitForPage();
+
+      service.answerPage({ sessionId: 'ses_1', callId: 'call_1', notDrawn: ['Uncaught InvalidCharacterError: bad atob'] });
+      const result = await pending;
+
+      expect(result).toMatchObject({ answer: { answered: false, reason: 'ui-not-drawn' } });
+      expect(result.note).toContain("The page's script threw");
+      expect(result.note).toContain('Uncaught InvalidCharacterError: bad atob');
+      expect(result.note).not.toContain('could not draw this ui');
     });
 
     it('waits until the user answers and returns the answer', async () => {
@@ -1901,9 +1990,15 @@ describe('render.page', () => {
 
 describe('browser capture', () => {
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const tempDirs = [];
+
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((directory) => fs.rm(directory, { recursive: true, force: true })));
+  });
 
   const createBrowserService = async (capture) => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-capture-'));
+    tempDirs.push(directory);
     const request = vi.fn(async () => capture);
     const { service } = createService({ browserControl: { request } });
     return { service, directory, request };
@@ -2154,12 +2249,23 @@ describe('returning a dispatched session result', () => {
 
   it.each([
     ['without a calling session', 'session.create', { prompt: 'x', ownWork: true }, {}, 'needs a calling session'],
-    ['on a send', 'session.send', { sessionId: 'ses_child', prompt: 'x', ownWork: true }, { contextSessionId: 'ses_parent' }, 'applies only to session.create'],
+    ['on a send', 'session.send', { sessionId: 'ses_child', prompt: 'x', ownWork: true }, { contextSessionId: 'ses_parent' }, 'from session.send, pass returnResult: true with the prompt'],
+    ['on a send to the calling session', 'session.send', { sessionId: 'ses_parent', prompt: 'x', ownWork: true }, { contextSessionId: 'ses_parent' }, 'omit both ownWork and returnResult'],
+    ['on a fork', 'session.fork', { sessionId: 'ses_child', prompt: 'x', ownWork: true }, { contextSessionId: 'ses_parent' }, 'from session.fork, pass returnResult: true with the prompt'],
     ['as a string', 'session.create', { prompt: 'x', ownWork: 'true' }, { contextSessionId: 'ses_parent' }, 'ownWork must be a boolean'],
   ])('refuses ownWork %s before creating anything', async (_label, action, input, options, message) => {
     const { service, sessionService } = createReturningService();
     await expect(service.execute(action, input, '/repo', options)).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(message) });
     expect(sessionService.create).not.toHaveBeenCalled();
+    expect(sessionService.send).not.toHaveBeenCalled();
+    expect(sessionService.fork).not.toHaveBeenCalled();
+  });
+
+  it('refuses ownWork on a direct send without advising a returnResult retry', async () => {
+    const { service, sessionService } = createReturningService();
+    const error = await service.execute('session.send', { sessionId: 'ses_child', prompt: 'x', ownWork: true }, '/repo').catch((caught) => caught);
+
+    expect(error).toMatchObject({ statusCode: 400, message: 'ownWork applies only to session.create' });
     expect(sessionService.send).not.toHaveBeenCalled();
   });
 
@@ -2358,6 +2464,11 @@ describe('render.page with share', () => {
   const page = '<!doctype html><p>Pick</p><img src="https://example.com/a.png">';
   const call = { contextSessionId: 'ses_1', contextCallId: 'call_1' };
   const savedEnv = { mode: process.env.OPENCHAMBER_ENTERPRISE_MODE, relay: process.env.OPENCHAMBER_RELAY_URL };
+  const tempDirs = [];
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((directory) => fs.rm(directory, { recursive: true, force: true })));
+  });
+
   const restoreEnv = () => {
     process.env.OPENCHAMBER_ENTERPRISE_MODE = savedEnv.mode ?? '';
     process.env.OPENCHAMBER_RELAY_URL = savedEnv.relay ?? '';
@@ -2368,6 +2479,7 @@ describe('render.page with share', () => {
     const { createSharePageStore } = await import('../share-pages/store.js');
     const { isSharingAvailable } = await import('../share-pages/relay-client.js');
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-control-share-'));
+    tempDirs.push(dataDir);
     const crypto = await import('node:crypto');
     const sharePages = createSharePagesRuntime({
       crypto,
@@ -2398,7 +2510,6 @@ describe('render.page with share', () => {
         expect(JSON.stringify(result)).not.toContain(recipient.pin);
         expect(JSON.stringify(result)).not.toContain(recipient.linkKey);
       }
-      await fs.rm(dataDir, { recursive: true, force: true });
     } finally {
       restoreEnv();
     }

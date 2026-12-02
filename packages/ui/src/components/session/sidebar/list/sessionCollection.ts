@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Session } from '@/lib/opencode/model';
 import { useLiveSessionsExcluding } from '@/sync/sync-context';
+import { useWithoutPendingRemovals } from '@/sync/session-optimistic-edits';
 import {
   EMPTY_SESSION_ORDER_RANKS,
   orderSessionsByLifecycleScopes,
@@ -325,9 +326,11 @@ export const useSessionProjectCollection = ({
 }: UseSessionProjectCollectionArgs) => {
   const nestedSessionOwners = useSessionUIStore((state) => state.nestedSessionOwners);
   const readsActivityTime = useSidebarReadsActivityTime(searchActive, projectSortOrder);
-  const globalActiveSessions = useStructurallyStableSessions(useGlobalSessionsStore((state) => state.activeSessions), readsActivityTime);
+  const storedActiveSessions = useStructurallyStableSessions(useGlobalSessionsStore((state) => state.activeSessions), readsActivityTime);
+  const globalActiveSessions = useWithoutPendingRemovals(storedActiveSessions);
   const globalStructure = useStableHierarchy(useGlobalSessionsStore((state) => state.structure));
-  const rawArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
+  const storedArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
+  const rawArchivedSessions = useWithoutPendingRemovals(storedArchivedSessions);
   const archivedSessions = React.useMemo(() => {
     const known = new Set([...knownDirectories].map((directory) => isVSCode ? directory.toLowerCase() : directory));
     return rawArchivedSessions.filter((session) => (
@@ -341,10 +344,11 @@ export const useSessionProjectCollection = ({
     [isVisible],
   ));
   const globalSessionIds = React.useMemo(
-    () => new Set([...globalActiveSessions, ...rawArchivedSessions].map((session) => session.id)),
-    [globalActiveSessions, rawArchivedSessions],
+    () => new Set([...storedActiveSessions, ...storedArchivedSessions].map((session) => session.id)),
+    [storedActiveSessions, storedArchivedSessions],
   );
-  const liveGapSessions = useLiveSessionsExcluding(globalSessionIds);
+  const storedLiveGapSessions = useLiveSessionsExcluding(globalSessionIds);
+  const liveGapSessions = useWithoutPendingRemovals(storedLiveGapSessions);
   const structure = React.useMemo(() => buildSidebarSessionStructure({
     globalActiveSessions,
     globalStructure,

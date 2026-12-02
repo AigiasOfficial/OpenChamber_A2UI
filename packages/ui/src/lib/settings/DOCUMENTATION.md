@@ -29,7 +29,7 @@
 - **Markers, not code, carry the special cases.** `adopt: 'bootstrap-only'` (workspace pointers), `derived` (computed by the writer from other fields), `secret` (accepted on write, never returned), `computed` (server-emitted, never persisted), `surfaces` (which surface kinds have the field).
 - **Parsers are plain functions over `unknown`.** Each receives the untrusted document and returns a value or `undefined`; `undefined` rejects, never defaults. Malformed entries inside a collection (a project, provider logo, shortcut, model reference, tunnel preset, skill catalog) are dropped individually, so one bad entry does not reject the rest. Hidden-section ids no longer known are dropped because they would hide nothing and accumulate forever.
 - **Empty and whitespace stay meaningful.** `parseTrimmedString` keeps `''` because some keys use it as unset; `parseTextUpTo` keeps whitespace because it is content; `parseStringList` keeps duplicates and order because they are the user's, while `parseStringSet` deduplicates. `agentMemoryDreamingModel` and `agentMemoryDreamingVariant` accept `''`, which means the default model or variant.
-- **Server-backed controls are absent in VS Code.** Default permission mode, message search, session goal checker, session review offer, fallback model and Jev routing need the OpenChamber server, so their controls and search entries are hidden there. The Chats defaults are hidden there too. VS Code opens a chat only in a window with no folder, and that chat still starts on the Chats defaults from the shared settings file, as it does on the New sessions defaults. The message search index exists only while `messageSearchEnabled` is on, and turning `messageSearchReasoningEnabled` on makes the server re-read agent records. Per-session permission modes accept the booleans from before the modes; the server converts them on its first read.
+- **Server-backed controls are absent in VS Code.** Default permission mode, message search, session goal checker, session review offer, fallback model and Jev routing need the OpenChamber server, so their controls and search entries are hidden there. The Chats defaults are hidden there too. VS Code opens a chat only in a window with no folder, and that chat still starts on the Chats defaults from the shared settings file, as it does on the New sessions defaults. The message search index exists only while `messageSearchEnabled` is on. Per-session permission modes accept the booleans from before the modes; the server converts them on its first read.
 - **Some instance facts are owned elsewhere.** `serverUpdateChannel` is the npm-installed server's own channel (Settings → About in its browser page); the desktop app uses `desktopUpdateChannel`. `pwaAppName` and `pwaOrientation` are instance facts because the server serves the PWA manifest from them, even though only the installed web app shows them. `browserProvider` names `builtin` or an installed extension id, and the server falls back to `builtin` when that extension cannot serve. `customProviderLogos` is written by the server's provider-logo routes together with the image file; the client only reads it.
 - **Isolated spaces are not store-backed.** `isolatedSpacesIdleStop` and `isolatedSpacesSshHost` are read and written through the spaces route (the page's `PUT /machine` for the host), which also updates running spaces; writing them directly bypasses that. The host is `[user@]host[:port]`, or empty for none. The feature switch is read by the server at start, so a change takes effect at the next start. The page and its search entries are never available in VS Code, and before the feature's first release the page appears only with the feature key on.
 - **Secret fields are write-only.** `desktopUiPassword`, `managedRemoteTunnelToken` and `managedRemoteTunnelPresetTokens` are accepted on write and never returned. `hasDesktopUiPassword` and the tunnel status endpoint tell the page what is set, and an empty string clears the desktop password.
@@ -53,9 +53,36 @@
 
 `sessionCostAlertsEnabled`, `sessionCostWarnThreshold` and `sessionCostCriticalThreshold` are profile preferences: off by default with $5 and $20, amounts in US dollars as OpenCode reports them. Yellow stays below red everywhere a pair is read: the Settings field shows an error and keeps saving nothing until the pair is ordered, the parser takes an amount only while the document's pair (defaults filling a missing side) is ordered, and the server drops an out-of-order pair in an update and keeps the stored pair when a write of one amount would put it out of order. Amounts that are not positive and finite are dropped too, so a bad value keeps the previous one. Their live copy is `useSessionCostSettingsStore`, which, like the transcription prompt, remembers the host it was read from and reads the defaults on any other host, so a host that never saved them stays off instead of alerting with the previous host's amounts; the Settings section writes them through `updateDesktopSettings`, so they are never auto-saved to whatever host is current.
 
+`referencePreviewNewestFirst` and `referencePreviewCollapseDescription` are the item preview's display switches, profile preferences off by default. Their registry entries live in `referencePreviewDisplayFields.ts`. Their live copy is `useReferencePreviewDisplayStore`, which remembers the host the same way and drops its values when another host becomes current, so a host whose read carries neither key, a fresh one or one returned to after its profile was reset, shows both off; the preview's display menu writes them through `updateDesktopSettings`.
+
 `selectionApprovalText` is a shared profile preference for the selection approval shortcut. An empty string means no custom text; older documents can omit the field. The setting stores only the override and does not define fallback message text or dispatch behavior.
 
+`activityRenderMode` defaults to Grouped. `keepEarlierReplies` is off by default and on for a document that still says `text`, the removed Show notes mode: its users chose to see every text. Choosing a mode writes both keys, so that choice survives the old value's replacement; `updateDesktopSettings` never drops these keys as unchanged, because the server may only derive the value it returned.
+
 ## Decisions
+
+### Why the local store drops Expanded on upgrade and not only a missing value
+
+The persisted slice holds the old default for people who never chose it. Only a choice is written to the server, so a chosen Expanded comes back with the settings document.
+
+### Why file notifications refresh through persistence
+
+Server-backed web, Electron including Mini Chat, hosted mobile and Capacitor
+clients invalidate the settings read cache and perform a non-bootstrap refresh
+when the control stream announces a file change or reconnects. The read
+revision advances as each event arrives, so a read already in flight, or one
+waiting for store hydration, cannot apply the older document; events that
+arrive during a refresh coalesce into one reread. Settings GETs stay out of
+`runtimeFetch` read coalescing, so the reread never joins the older request. Workspace pointers remain
+bootstrap-only and pending local writes retain precedence. VS Code owns an
+extension-host store and does not subscribe to this server watcher.
+An invalidated bootstrap read retries against the latest document while its
+runtime remains active, preserving startup workspace restoration. Live
+refreshes themselves remain non-bootstrap.
+
+The control stream owns notification parsing and delivery; the server's
+settings watcher emits `settings-changed`. File authority and legacy profile
+reconciliation belong to `packages/web/server/lib/settings/DOCUMENTATION.md`.
 
 ### Why the Settings view passes its voice availability snapshot
 

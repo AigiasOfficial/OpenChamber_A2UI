@@ -12,10 +12,12 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { connectionUnavailableI18n } from './connection-unavailable.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -63,10 +65,14 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
+import { chatExchangeI18n } from './chat-exchange.i18n';
+import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { subagentsI18n } from './subagents.i18n';
 import { sessionReferencesI18n } from './session-references.i18n';
@@ -129,13 +135,12 @@ export const dict = {
   'commitComparison.loadError': 'Commitler yüklenemedi',
   'commitComparison.noCommits': 'Commit bulunamadı',
   'commitComparison.emptyDiff': 'Bu committe değişiklik yok',
-  'chat.liveActivity.title': 'Etkinlik',
-  'chat.liveActivity.moreRows': '+{count} daha',
   'chat.liveActivity.changedFile': '{count} dosya değiştirildi',
   'chat.liveActivity.changedFiles': '{count} dosya değiştirildi',
-  'chat.liveActivity.explored': 'Kod tabanı incelendi',
+  'chat.liveActivity.working': 'Çalışıyor…',
   'chat.liveActivity.ranCommand': '{count} komut çalıştırıldı',
   'chat.liveActivity.ranCommands': '{count} komut çalıştırıldı',
+  'chat.liveActivity.explored': 'Kod tabanı incelendi',
   'chat.liveActivity.researched': 'Web araştırması yapıldı',
   'chat.liveActivity.usedSubagent': '{count} alt agent kullanıldı',
   'chat.liveActivity.usedSubagents': '{count} alt agent kullanıldı',
@@ -155,10 +160,12 @@ export const dict = {
   ...fileContentSearchI18n.tr,
   ...fileEditorAidsI18n.tr,
   ...htmlRenderI18n.tr,
+  ...browserAuthI18n.tr,
   ...documentToolbarI18n.tr,
   ...uiBlocksI18n.tr,
   ...updateDialogCanaryI18n.tr, ...updateIdleI18n.tr,
   ...aboutReleaseNotesI18n.tr,
+  ...connectionUnavailableI18n.tr,
   ...updateCheckErrorsI18n.tr,
   ...secretRequestI18n.tr,
   ...questionsInChatI18n.tr,
@@ -205,10 +212,14 @@ export const dict = {
   ...pluginsGridI18n.tr,
   ...integrationsCatalogI18n['tr'],
   ...diffFindI18n['tr'],
+  ...diffReviewedI18n['tr'],
+  ...gitRepositoriesI18n['tr'],
   ...contextWindowI18n['tr'],
   ...markdownOutlineI18n['tr'],
   ...markdownGithubI18n['tr'],
   ...autocompleteScopeI18n['tr'],
+  ...chatExchangeI18n['tr'],
+  ...integrateConflictI18n['tr'],
   ...workflowsI18n['tr'],
   ...subagentsI18n['tr'],
   ...sessionReferencesI18n['tr'],
@@ -353,10 +364,6 @@ export const dict = {
   'mobile.menu.update': 'Güncelle',
   'mobile.menu.settings': 'Ayarlar',
   'mobile.sessions.newChatCta': '{project} içinde yeni sohbet',
-  'mobile.sessions.dateGroup.today': 'Bugün',
-  'mobile.sessions.dateGroup.yesterday': 'Dün',
-  'mobile.sessions.dateGroup.thisWeek': 'Bu haftanın önceki günleri',
-  'mobile.sessions.dateGroup.older': 'Daha eski',
   'mobile.sessions.section.worktrees': 'Worktree\'ler',
   'mobile.sessions.section.otherProjects': 'Proje değiştir',
   'mobile.sessions.section.projects': 'Projeler',
@@ -398,6 +405,7 @@ export const dict = {
   'mobile.sessions.showMore': '{count} tane daha göster',
   'mobile.sessions.search.section.archived': 'Arşivlenenler',
   'mobile.sessions.clearSearchAria': 'Aramayı temizle',
+  'mobile.sessions.showAllAria': 'Tüm session\'ları göster',
   'mobile.header.noProject': 'Bir proje seç',
   'mobile.header.activeSession': 'Etkin session',
   'mobile.header.noSession': 'Etkin session yok',
@@ -792,6 +800,7 @@ export const dict = {
   'sessions.sidebar.session.export.dialog.confirm': 'Dışa aktar',
   'sessions.sidebar.session.status.active': 'Session aktif',
   'sessions.sidebar.session.status.unread': 'Okunmamış güncellemeler',
+  'sessions.sidebar.session.status.failed': 'Son tur başarısız oldu',
   'sessions.sidebar.session.status.backgroundSubagent': 'Alt ajan arka planda çalışıyor',
   'sessions.sidebar.session.status.backgroundCommand': 'Komut arka planda çalışıyor',
   'sessions.sidebar.session.status.backgroundImage': 'Görsel arka planda oluşturuluyor',
@@ -801,6 +810,8 @@ export const dict = {
   'sessions.sidebar.session.status.movingToWorktree': 'Session yeni bir worktree\'ye taşınıyor',
   'sessions.sidebar.session.status.permissionRequired': 'İzin gerekiyor',
   'sessions.sidebar.session.status.questionPending': 'Bekleyen soru',
+  'sessions.sidebar.session.status.permissionRequiredOpen': 'İzin gerekiyor. İsteyen oturumu açar',
+  'sessions.sidebar.session.status.questionPendingOpen': 'Bekleyen soru. İsteyen oturumu açar',
   'sessions.sidebar.session.status.activeFor': '{duration} süredir aktif',
   'sessions.sidebar.session.status.lastTurnDuration': 'Son tur {duration} sürdü',
   'sessions.sidebar.session.subsessions.collapse': 'Alt session\'ları daralt',
@@ -1180,7 +1191,7 @@ export const dict = {
   'gitView.stashes.actions.pop': 'Pop',
   'gitView.stashes.actions.stashCurrent': 'Mevcut değişiklikleri stash et',
   'gitView.stashes.actions.stashCurrentWithCount': '{count} dosyayı stash et',
-  'gitView.stashes.confirm.drop': '{ref} drop edilsin mi?',
+  'gitView.stashes.confirm.drop': '{name} drop edilsin mi?',
   'gitView.stashes.description': 'Bu repository\'nin Git stash\'lerini kaydedin, geri yükleyin ve temizleyin.',
   'gitView.stashes.empty.list': 'Henüz stash yok.',
   'gitView.stashes.empty.search': 'Eşleşen stash yok.',
@@ -1484,6 +1495,7 @@ export const dict = {
   'walkthrough.blocked.emptyDiff.description': 'Bu kapsamda henüz değişiklik yok.',
   'walkthrough.blocked.contextTooSmall.title': 'Bu diff, geçerli model için çok büyük',
   'walkthrough.blocked.contextTooSmall.description': '{model} yaklaşık {available}K karakter alabiliyor; bu diff ise yaklaşık {required}K gerektiriyor. Hiçbir şey kırpılmaz — bunun yerine daha büyük bağlam alanı olan bir model seç.',
+  'walkthrough.blocked.contextTooSmall.descriptionRefused': '{model}, çok uzun olduğu için bu diff\'i reddetti. Daha büyük bağlam alanı olan bir model seç veya daha dar bir kapsamı incele.',
   'walkthrough.blocked.structuredOutput.title': 'Bu model yapılandırılmış çıktı üretemiyor',
   'walkthrough.blocked.structuredOutput.description': '{model}, bir inceleme turunun ihtiyaç duyduğu yapılandırılmış yanıtları desteklemiyor.',
   'walkthrough.blocked.chooseModel': 'Küçük modeli seç',
@@ -1551,6 +1563,7 @@ export const dict = {
   'contextPanel.browser.crashed': 'Bu sayfa yanıt vermeyi bıraktı',
   'contextPanel.browser.crashedHint': 'Sayfa tekrar tekrar çöktü. Tekrar denemek için yeniden yükle.',
   'contextPanel.browser.devServers.title': 'Çalışan dev server\'lar',
+  'contextPanel.browser.devServers.otherFolders': 'Diğer',
   'projectActions.toast.multipleServers': 'Birden fazla server başlatıldı — tarayıcı panelinden birini seç',
   'contextPanel.browser.devServers.justStarted': 'Az önce başlatıldı',
   'contextPanel.browser.devServers.unavailable': 'Çalışan dev server\'lar kontrol edilemedi.',
@@ -1560,6 +1573,7 @@ export const dict = {
   'contextPanel.browser.annotate.intro': 'Bu, uygulama içi tarayıcıdan alınmış açıklamalı bir seçimdir.',
   'contextPanel.browser.annotate.attached': 'Açıklama sohbete eklendi',
   'contextPanel.browser.annotate.noSession': 'Açıklama eklemeden önce bir sohbet session\'ı aç',
+  'contextPanel.browser.annotate.readOnly': 'Bu sohbet salt okunur, bu yüzden açıklama eklenemez',
   'contextPanel.browser.annotate.noPage': 'Açıklama eklemeden önce bir sayfa yükle',
   'contextPanel.browser.annotate.failed': 'Bu sayfaya açıklama eklenemedi',
   'contextPanel.browser.annotate.tool.element': 'Öğe',
@@ -1645,6 +1659,7 @@ export const dict = {
   'sidebarFilesTree.toast.revealFailed': 'Yol gösterilemedi',
   'sidebarFilesTree.toast.filenameRequired': 'Dosya adı gerekli',
   'sidebarFilesTree.toast.writeNotSupported': 'Yazma desteklenmiyor',
+  'sidebarFilesTree.toast.createNotSupported': 'Bu sunucu dosyaları güvenli biçimde oluşturamıyor. Yeni Dosya\'yı kullanmak için oradaki OpenChamber\'ı güncelleyin',
   'sidebarFilesTree.toast.fileCreated': 'Dosya oluşturuldu',
   'sidebarFilesTree.toast.operationFailed': 'İşlem başarısız',
   'sidebarFilesTree.toast.uploaded': 'Dosyalar karşıya yüklendi',
@@ -2293,6 +2308,9 @@ export const dict = {
   'session.githubPrPicker.empty.noPullRequestsFound': 'Pull request bulunamadı',
   'session.githubPrPicker.loading.pullRequests': 'Pull request\'ler yükleniyor...',
   'session.githubPrPicker.actions.loadMore': 'Daha fazla yükle',
+  'session.githubPrPicker.filter.group.repository': 'Depo',
+  'session.githubPrPicker.filter.group.author': 'Yazar',
+  'session.githubPrPicker.filter.clearAll': 'Filtreleri temizle',
   'session.newWorktree.title': 'Yeni Worktree',
   'session.newWorktree.mode.newBranch': 'Yeni Branch',
   'session.newWorktree.mode.existingBranch': 'Mevcut Branch',
@@ -2432,6 +2450,7 @@ export const dict = {
   'chat.revert.toast.undo': 'Geri alındı: {preview}',
   'chat.revert.toast.redo': 'Yinelendi',
   'chat.revert.toast.restored': 'Tüm mesajlar geri yüklendi',
+  'chat.revert.toast.filesUnchanged': 'Sohbet geri alındı. Dosyalar değiştirilmedi.',
   'chat.toast.opencodeRestartInterrupted.title': 'Sohbet kesildi',
   'chat.toast.opencodeRestartInterrupted.description': 'Yanıt hâlâ çalışırken OpenCode yeniden başlatıldı. Devam etmek için bir mesaj gönder.',
   'chat.toast.opencodeRestartInterrupted.autoResumeDescription': 'Yanıt hâlâ çalışırken OpenCode yeniden başlatıldı. Sohbet otomatik olarak devam edecek; devam etmezse bir mesaj gönder.',
@@ -2536,6 +2555,7 @@ export const dict = {
   'chat.textSelection.title.saveInsightToNotes': 'Seçili metni notlara kaydet',
   'chat.messageBody.actions.revertAria': 'Bu mesaja geri al',
   'chat.messageBody.actions.revert': 'Buradan geri al',
+  'chat.messageBody.status.waitingForAgent': 'Ajan bekleniyor',
   'chat.messageBody.actions.forkAria': 'Bu mesajdan fork\'la',
   'chat.messageBody.actions.fork': 'Buradan fork\'la',
   'chat.messageBody.actions.copyMessageAria': 'Mesaj metnini kopyala',
@@ -2636,6 +2656,7 @@ export const dict = {
   'chat.chatInput.toast.sendAttachmentsFailed': 'Ekler gönderilemedi. Daha az dosya veya daha küçük görseller deneyin.',
   'chat.chatInput.toast.messageSendFailed': 'Mesaj gönderilemedi. Ekler geri yüklendi.',
   'chat.chatInput.toast.agentUnavailable': '"{agent}" agent\'ı bu session\'ın klasöründe yok. Başka bir agent seçip yeniden gönder.',
+  'chat.chatInput.toast.skillLoadFailed': '"{skill}" skill\'i MCP sunucusundan yüklenemedi. Ayarlar\'da sunucunun bağlı olduğunu kontrol edip yeniden gönder.',
   'chat.chatInput.toast.clipboardAttachFailed': 'Panodan görsel eklenemedi',
   'chat.chatInput.toast.clipboardTextAttachFailed': 'Yapıştırılan metin dosya olarak eklenemedi',
   'chat.chatInput.largeTextPaste.title': 'Büyük metin algılandı',
@@ -3137,6 +3158,7 @@ export const dict = {
   'relayConnection.limitReached.title': "Relay bağlantıyı reddetti",
   'relayConnection.limitReached.description': "Bu instance için çok fazla cihaz veya yeniden bağlanma var. Başka bir cihazda OpenChamber'ı kapatın ya da bir dakika bekleyip yeniden deneyin.",
   'relayConnection.limitReached.retry': "Yeniden dene",
+  'miniChat.window.title': 'Mini Sohbet',
   'miniChat.header.newSession': 'Yeni session',
   'miniChat.header.session': 'Session',
   'miniChat.header.defaultAgent': 'Varsayılan agent',
@@ -3636,6 +3658,7 @@ export const dict = {
   'settings.mcp.page.connection.hintCommand': 'Bu makinede çalışır. Komutun tamamını yapıştır; her satıra bir argüman olacak şekilde bölünür.',
   'settings.mcp.page.connection.hintLink': 'Başka birinin barındırdığı sunucuya bağlanır. Sunucunun https adresini yapıştır.',
   'sessions.sidebar.activity.chatsEmpty': 'Henüz sohbet yok.',
+  'sessions.sidebar.timeline.noSessionsYet': 'Henüz session yok',
   'diffView.scope.branch': 'Branch',
   'diffView.branch.resolvingBase': 'Base branch algılanıyor...',
   'diffView.branch.noBaseTitle': 'Base branch yok',
@@ -3764,7 +3787,7 @@ export const dict = {
   'gitView.hydration.identity': 'Bu sunucu için kimlik',
   'gitView.hydration.authorizationNeeded': 'Bazı submodule\'ler veya LFS dosyaları, OpenChamber\'ın henüz ulaşamadığı sunucularda. Her biri için bir kimlik seçip yeniden indirin.',
   'gitView.hydration.chooseEndpoint': 'Bir sunucu seçin',
-  'gitView.hydration.lfsMissing': 'Git LFS kurulu değil. git-lfs\'i kurup yeniden indirin.',
+  'gitView.hydration.lfsMissing': 'Gerekirse sunucuya Git LFS kurun. OpenChamber\'ı çalıştıran kullanıcı olarak git lfs install komutunu çalıştırıp yeniden indirin.',
   'gitView.hydration.kind.submodule': 'Submodule',
   'gitView.hydration.kind.lfs': 'Git LFS',
   'gitView.hydration.status.succeeded': 'Tamamlandı',
@@ -3772,7 +3795,7 @@ export const dict = {
   'gitView.hydration.status.cancelled': 'İptal edildi',
   'gitView.hydration.status.authorization-required': 'Yetkilendirme gerekli',
   'gitView.hydration.status.invalid': 'Geçersiz yapılandırma',
-  'gitView.hydration.status.client-missing': 'Git LFS kurulu değil',
+  'gitView.hydration.status.client-missing': 'Git LFS yapılandırması gerekli',
   'gitView.hydration.status.not-needed': 'Gerekli değil',
   'gitView.publish.title': 'Yayınla',
   'gitView.publish.pushTo': 'Şuraya push et…',
@@ -3807,7 +3830,7 @@ export const dict = {
   'gitView.identity.unavailableNeedsSsh': 'SSH üzerinden push eder, ama bu repository HTTPS kullanıyor',
   'gitView.context.settings': 'Git Ayarları\'nı aç',
   'worktree.bootstrap.toast.authorizationRequired': 'OpenChamber repository\'ye veya submodule\'lerine ulaşamıyor. Erişimi Repository\'yi yapılandır\'da ayarlayıp tekrar deneyin.',
-  'worktree.bootstrap.toast.lfsClientMissing': 'Sunucuya Git LFS kurun, ardından worktree kurulumunu yeniden deneyin.',
+  'worktree.bootstrap.toast.lfsClientMissing': 'Gerekirse sunucuya Git LFS kurun. Sunucuda OpenChamber\'ı çalıştıran kullanıcı olarak git lfs install komutunu çalıştırın ve worktree kurulumunu yeniden deneyin.',
   'worktree.bootstrap.toast.invalidConfiguration': 'Repository submodule ve Git LFS yapılandırmasını gözden geçirin, ardından yeniden deneyin.',
   'worktree.bootstrap.toast.repositoryTooManyFiles': 'Repository\'de çok fazla dosya var.',
   'worktree.bootstrap.toast.branchNameConflict': 'Dal adı mevcut bir dalla çakışıyor: aynı ad ya da biri diğerinin içinde. Dalı yeniden adlandırın ve worktree\'yi yeniden oluşturun.',

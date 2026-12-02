@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import type { SyncEvent } from "@/lib/opencode/events"
-import type { CompactionMessage, Message, Part, PermissionRequest, Session } from "@/lib/opencode/model"
+import { translateWireEvent, type SyncEvent } from "@/lib/opencode/events"
+import { isWaitingSteer, type CompactionMessage, type Message, type Part, type PermissionRequest, type Session } from "@/lib/opencode/model"
 import { toolContentShellChars } from "@/lib/opencode/toolContentShells"
 import { applyDirectoryEvent, reduceGlobalEvent } from "./event-reducer"
 import { materializeSessionSnapshots } from "./materialization"
+import { createOptimisticItem } from "./optimistic"
 import { INITIAL_STATE, type State } from "./types"
 
 const session = (overrides: Partial<Session> = {}): Session => ({
@@ -301,11 +302,80 @@ describe("message events", () => {
     })
   })
 
-  test("inbox delivery moves a user message to its delivery time", () => {
-    const user: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 } }
+  test("inbox delivery moves a user message to its delivery time and clears its pending mark", () => {
+    const user: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 }, pending: true }
     const draft = state({ message: { ses_1: [user, assistant()] } })
     apply(draft, { type: "message.patched", properties: { sessionID: "ses_1", messageID: "msg_u", patch: { time: { created: 30 } } } })
     expect(draft.message.ses_1.map((m) => m.id)).toEqual(["msg_a", "msg_u"])
+    expect(draft.message.ses_1[1]).toEqual({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 30 } })
+  })
+
+  test("inbox delivery clears the pending mark of a user message even when created time matches", () => {
+    const user: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 }, pending: true }
+    const draft = state({ message: { ses_1: [user] } })
+    const changed = apply(draft, {
+      type: "message.patched",
+      properties: { sessionID: "ses_1", messageID: "msg_u", patch: { time: { created: 5 } } },
+    })
+    expect(changed).toBe(true)
+    expect(draft.message.ses_1[0]).toEqual({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 } })
+    expect("pending" in draft.message.ses_1[0]).toBe(false)
+  })
+
+  test("a replayed enqueue cannot reopen a delivered steer after the clock moves back", () => {
+    const delivered: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 30 } }
+    const history = [assistant(), delivered, assistant({ id: "msg_reply", time: { created: 50 } })]
+    const historyParts: Part[] = [{ id: "prt_history", sessionID: "ses_1", messageID: "msg_u", type: "text", text: "steered" }]
+    const draft = state({ message: { ses_1: [...history] }, part: { msg_u: historyParts } })
+    const replay = translateWireEvent({
+      id: "evt_old",
+      created: 40,
+      location: { directory: "/repo" },
+      type: "session.inbox.enqueued",
+      durable: { aggregateID: "ses_1", seq: 1, version: 1 },
+      data: { sessionID: "ses_1", inboxID: "msg_u", item: { type: "user", delivery: "steer", payload: { text: "steered" } } },
+    })
+    for (const event of replay) apply(draft, event)
+    expect(draft.message.ses_1).toEqual(history)
+    expect(draft.part.msg_u).toEqual(historyParts)
+  })
+
+  test("a genuinely pending steer still takes its enqueue and clears on delivery", () => {
+    const optimistic: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 15 }, pending: true, steer: true }
+    const draft = state({ message: { ses_1: [assistant(), optimistic] } })
+    const wire = { location: { directory: "/repo" }, durable: { aggregateID: "ses_1", seq: 1, version: 1 as const } }
+    for (const event of translateWireEvent({
+      ...wire,
+      id: "evt_enqueue",
+      created: 20,
+      type: "session.inbox.enqueued",
+      data: { sessionID: "ses_1", inboxID: "msg_u", item: { type: "user", delivery: "steer", payload: { text: "steered", files: [] } } },
+    })) apply(draft, event)
+    expect(isWaitingSteer(draft.message.ses_1[1]!)).toBe(true)
+    expect(draft.part.msg_u?.map((part) => part.type)).toEqual(["text"])
+    for (const event of translateWireEvent({
+      ...wire,
+      id: "evt_delivered",
+      created: 40,
+      type: "session.inbox.delivered",
+      data: { sessionID: "ses_1", inboxID: "msg_u" },
+    })) apply(draft, event)
+    expect(draft.message.ses_1[1]).toEqual({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 40 } })
+  })
+
+  test("an ordinary send's enqueue marks it pending without making it a waiting steer", () => {
+    const { message: optimistic } = createOptimisticItem({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 15 } }, [])
+    const draft = state({ message: { ses_1: [assistant(), optimistic] } })
+    for (const event of translateWireEvent({
+      id: "evt_enqueue",
+      created: 20,
+      location: { directory: "/repo" },
+      durable: { aggregateID: "ses_1", seq: 1, version: 1 },
+      type: "session.inbox.enqueued",
+      data: { sessionID: "ses_1", inboxID: "msg_u", item: { type: "user", delivery: "queue", payload: { text: "hello", files: [] } } },
+    })) apply(draft, event)
+    expect(draft.message.ses_1[1]).toMatchObject({ pending: true })
+    expect(isWaitingSteer(draft.message.ses_1[1]!)).toBe(false)
   })
 
   test("inbox delivery clears the pending mark of a synthetic message", () => {

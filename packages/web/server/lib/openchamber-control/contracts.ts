@@ -67,8 +67,10 @@ export interface ControlInput {
   inWork?: unknown;
   busy?: unknown;
   mine?: unknown;
+  leads?: unknown;
   brief?: unknown;
   edits?: unknown;
+  strands?: unknown;
   needsYou?: unknown;
   now?: unknown;
   news?: unknown;
@@ -148,6 +150,8 @@ export interface ControlInput {
   removeNodeIds?: unknown;
   addEdges?: unknown;
   removeEdgeIds?: unknown;
+  folder?: unknown;
+  parentId?: unknown;
 }
 
 export interface ActionContext {

@@ -334,6 +334,37 @@ The comparison picker puts the bound remote's default branch first, without
 changing automatic base detection. Other remotes' defaults keep their place:
 a base on a remote other than the bound one is rejected.
 
+The pull request picker (`git/PullRequestComparisonSelector.tsx`: Changes,
+Walkthrough and mobile Changes) and the Git panel's list
+(`git/PullRequestListPanel.tsx`) share one filter icon,
+`git/PullRequestFilterButton.tsx`, over the panel in
+`components/references/referenceFilterPanel.tsx`. The filter and its list read
+belong to `usePullRequestComparison`. Both start at Open, so the default read
+asks for open pull requests only, and every page is read with the filter shown:
+status (`All / Open / Draft / Merged / Closed`), people (the board's `Anyone /
+Assigned to me / Created by me / Review requested`) and labels go to the host
+(`changeRequestsList` `state`/`people`/`labels`; Draft reads `open`, since no
+host lists drafts by state). What the host cannot decide narrows the answered
+rows locally (`filterPullRequests`): Draft, the author (a login from the loaded
+rows), the repository of the bound repository's network, the labels (an
+extension provider may not narrow by them), and the status itself,
+so Closed and Merged stay apart on a host whose closed list also carries merged
+rows. A page can then hold no match: Load more, a failed page's error and its
+Retry stay reachable. On a provider with `advancedSearch`, a status qualifier in
+the search text decides the status as it does on the board, and no row is
+dropped for its status; a people qualifier
+(`assignee:`/`author:`/`mentions:`/`review-requested:`/`reviewed-by:`) does
+the same for people and the read sends no people criterion beside it. The host
+applies the typed qualifier and ignores the control, so that group is disabled,
+names the qualifier and ticks none of its choices. The board and the picker
+detect a qualifier with the same `peopleQualifierIn`/`stateQualifierIn`.
+Repository, author and label choices come from the loaded rows, and a chosen
+one stays listed, and removable, after the rows that carried it are gone. The filter belongs to the folder, branch and
+repository it was chosen in, and the picker drops it with its search text when
+it closes. The filter sits inside the picker's `Command`, so the picker stops
+its key presses there: Enter on the icon would otherwise pick the highlighted
+pull request.
+
 A status read re-reads the Branch file list (one request). Each expanded file
 re-reads its patch only when its own `revision` from that listing moved
 (`branchPathRevisions` into `useRangeKeyedCache`), so an agent's read-only shell
@@ -369,11 +400,22 @@ opens, read-only: no stage, discard or hunk actions. "Open as project" adds the
 folder as a project and opens a new session draft in it, where the Git panel
 commits. A repository row inside that listing keeps the separate-repository
 note without recursively reading its changes. The listing reads again when
-the entry's `contentRevision` moves. Mobile Changes still shows
-only the note for such a row.
+the entry's `contentRevision` moves. Mobile Changes shows only the note for
+such a row.
 
-Git, Changes, Walkthrough, pull requests and mobile Changes use the shared
-repository picker. Selection, discovery refresh and persistence belong to
+The desktop Git panel shows a nested repository that discovery listed as a
+repository of its own, with its own sections and actions, and leaves its
+`dir/` row out of the parent's rows. Mobile Changes lists the same
+repositories the same way ([`apps/DOCUMENTATION.md`](../../apps/DOCUMENTATION.md),
+*Changes and files*). The read-only `dir/` entry above remains for a nested
+repository that discovery did not list; on the phone its row opens to the
+separate-repository note.
+
+Changes, Walkthrough and pull requests use the shared repository picker. The
+desktop Git panel and mobile Changes list every repository instead
+([`git/DOCUMENTATION.md`](git/DOCUMENTATION.md), *Repositories of a project*)
+and name the active one as plain text in their header when there is more than
+one, or when it is not the project root itself. Selection, discovery refresh and persistence belong to
 [`useGitStore`](../../stores/DOCUMENTATION.md#usegitstorets) and
 `useNestedGitDirectory`; diff rows do not change that selection. A changed-file
 chip falling back to Changed does (*Last turn scope*), since the chip names a
@@ -493,16 +535,22 @@ review out with the controls in `walkthrough/WalkthroughControls.tsx`, so a
 walkthrough behaves the same on every surface. The panel header never wraps:
 `useToolbarFit` collapses it in steps (labels, then the options into "More",
 then the step arrows and Generate, then the scope label), with the CSS in
-`index.css`.
+`index.css`. A comparison picker that does not fit truncates its name inside
+its own box, and the fit watches that clipped name, so the next step is taken
+instead of stopping while the picker draws over its neighbour; a name clipped
+by the picker's own width ceiling (12rem scaled by spacing density, like its
+`max-w-48`) does not count, so a long branch name does not
+spend the header's controls. The steps, the watched label and that ceiling live
+in `walkthrough/walkthroughHeaderFit.ts`.
 
 The walkthrough's stream column has a zero minimum width so long diff lines
 cannot widen it beyond the panel. Explanations wrap within that column; code
 uses the shared diff wrap preference and scrolls horizontally when wrap is off.
 
 The Git panel header (`git/GitHeader.tsx`) collapses the same way. The
-repository picker truncates down to its icon and chevron first, then the
-branch picker; their names sit in a grid track with no minimum, so neither
-picker shrinks past its icons. Only while the pickers still overflow their slot
+active repository's name truncates away first, then the branch picker, whose
+name sits in a grid track with no minimum, so it never shrinks past its
+icon. Only while they still overflow their slot
 does the sync button drop its word, and at the narrowest widths its counts;
 its tooltip names both. The panel keeps its 320 px minimum.
 
@@ -658,10 +706,10 @@ selected turn's state the view shows loading; a failed read keeps its error
 and retry. A listed file is expanded and scrolled to on every click, since
 the chip's absolute path only matches the relative list through this request.
 
-A file missing from the turn diff opens Changed in the repository holding it,
-read afresh and expanded. Only a file inside a project that is not a repository,
-once discovery finds no repository in the project holding it, opens in the
-editor instead (`files/openChangedFileWithoutRepository.ts`): there is no
+On desktop, a file missing from the turn diff opens Changed in the repository
+holding it, read afresh and expanded. Only a file inside a project that is not a
+repository, once discovery finds no repository in the project holding it, opens
+in the editor instead (`files/openChangedFileWithoutRepository.ts`): there is no
 working-tree diff for it. Unknown or failed discovery, a file outside the
 project and a repository-owned file the list misses (a staged-only entry) keep
 the Changed path. The open checks the file with a stat first, since the
@@ -674,8 +722,20 @@ attempt on the repository left on screen.
 
 Picking Last turn by hand clears the historical selection and shows the newest
 turn, empty or not. The phone's Changes surface (`apps/MobileChangesSurface.tsx`)
-opens the selected turn's file diff when a repository holds it; when no
-repository holds the file, the phone stays on the Changes list. VS Code has no
+opens the selected turn's file diff when a repository holds it. When the status
+read for the directory succeeds and the working list still has no entry, the
+phone opens a file inside the chip's session folder itself, scoped to that
+folder, and brings the Files surface forward: a project that is no repository
+and a repository-owned file the working list misses (a committed file) land
+there. A failed status read, failed repository discovery in a project that is no
+repository (its Retry stays reachable), a file outside the session folder and a file the
+open refuses end on the working-tree Changes list. The status answer and the
+file read belong to the tap that started them: a newer tap, hiding or leaving
+Changes, or picking a scope or repository drops them without a tab, toast or
+switch to Files; an iPad side panel counts as hidden once it starts closing.
+A failed status read the tap started ends on the list; a failed one it joined
+in flight is followed by one more read, since the joined one belongs to an
+earlier caller. VS Code has no
 Diff view panel: the chip reads its turn's diff once with full context and
 opens the file in the editor's own diff (`editor.openDiff` with `patch` and
 `snapshot`), both sides built from that patch, so later edits or a later
@@ -693,6 +753,19 @@ fallback from the tab would send that person back to Changed every time.
 A read of a running step makes OpenCode capture a fresh working-copy snapshot.
 Reading on every step only to keep a count current would cost one capture per
 step of every turn while the panel is open on another scope.
+
+### Why the phone opens the file itself
+
+Desktop opens the editor only for a non-repository project whose file no
+repository holds, because its Changed view can read the repository's working
+tree afresh and show the file there. The phone's Changes surface shows a
+working-tree or turn diff and has no view of the file itself for a file neither
+list holds, so a repository-owned committed file would land on a list without
+it. The phone opens the file in the Files surface and comes forward with it,
+only when the open actually happened: a file the open refuses, such as a
+deleted one or binary content or one too large, shows its toast over the
+Changes list. Until the answer is known the chip's screen stays on loading,
+since showing the working list first flashed it before the file appeared.
 
 ## Where a review comment reopens
 
@@ -844,6 +917,16 @@ A row under each hunk covered no code, but it striped the diff with empty
 bands and cost 2.25rem per hunk. An overlay shown at rest covered the code it
 acts on. Shown only while the user points at the hunk, it covers that line's
 end only then, and the diff keeps its rhythm.
+
+### Why the hovered line outlives its hunk anchors
+
+A refresh withdraws the anchors while the old diff stays on screen, then
+rebuilds the Pierre instance, which reports no line for a resting pointer. The
+viewer therefore listens for line hover without anchors too, keeps the line and
+matches it again when anchors arrive. Listening only while anchors exist lost
+a pointer that came to rest during the refresh: the buttons stayed hidden until
+it moved. The viewer's wrapper clears the line on pointer leave, because the
+rebuilt instance reports no leave for a line it never saw entered.
 
 ## Sticky horizontal scrollbar
 

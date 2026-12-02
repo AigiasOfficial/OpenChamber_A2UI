@@ -40,9 +40,9 @@ import { chatSettingsTabAnchors, useChatSettingsTabStore, type ChatSettingsTab }
 
 type ChipOption<T extends string> = { id: T; labelKey: I18nKey };
 
-const ACTIVITY_RENDER_MODE_OPTIONS: ChipOption<'collapsed' | 'text' | 'summary'>[] = [
+const ACTIVITY_RENDER_MODE_OPTIONS: ChipOption<'collapsed' | 'grouped' | 'summary'>[] = [
   { id: 'collapsed', labelKey: 'settings.openchamber.visual.option.activityRenderMode.collapsed.label' },
-  { id: 'text', labelKey: 'settings.openchamber.visual.option.activityRenderMode.text.label' },
+  { id: 'grouped', labelKey: 'settings.openchamber.visual.option.activityRenderMode.grouped.label' },
   { id: 'summary', labelKey: 'settings.openchamber.visual.option.activityRenderMode.summary.label' },
 ];
 
@@ -65,7 +65,6 @@ const DIFF_LAYOUT_OPTIONS: ChipOption<'dynamic' | 'inline' | 'side-by-side'>[] =
 const CHAT_WIDTH_OPTIONS: ChipOption<ChatWidth>[] = [
   { id: 'default', labelKey: 'settings.openchamber.visual.option.chatWidth.default.label' },
   { id: 'wider', labelKey: 'settings.openchamber.visual.option.chatWidth.wider.label' },
-  { id: 'full', labelKey: 'settings.openchamber.visual.option.chatWidth.full.label' },
 ];
 
 const FOLLOW_UP_BEHAVIOR_OPTIONS: ChipOption<FollowUpBehavior>[] = [
@@ -138,8 +137,12 @@ const MessagesTab: React.FC = () => {
   const setCollapsibleThinkingBlocks = useUIStore((state) => state.setCollapsibleThinkingBlocks);
   const expandReasoningWhileStreaming = useUIStore((state) => state.expandReasoningWhileStreaming);
   const setExpandReasoningWhileStreaming = useUIStore((state) => state.setExpandReasoningWhileStreaming);
+  const showLiveActivityPreview = useUIStore((state) => state.showLiveActivityPreview);
+  const setShowLiveActivityPreview = useUIStore((state) => state.setShowLiveActivityPreview);
   const showToolFileIcons = useUIStore((state) => state.showToolFileIcons);
   const setShowToolFileIcons = useUIStore((state) => state.setShowToolFileIcons);
+  const keepEarlierReplies = useUIStore((state) => state.keepEarlierReplies);
+  const setKeepEarlierReplies = useUIStore((state) => state.setKeepEarlierReplies);
   const showTurnChangedFiles = useUIStore((state) => state.showTurnChangedFiles);
   const setShowTurnChangedFiles = useUIStore((state) => state.setShowTurnChangedFiles);
   const streamingAutoFollowEnabled = useUIStore((state) => state.streamingAutoFollowEnabled);
@@ -172,9 +175,9 @@ const MessagesTab: React.FC = () => {
   const diffLayoutOptions = useChipOptions(DIFF_LAYOUT_OPTIONS);
   const chatWidthOptions = useChipOptions(CHAT_WIDTH_OPTIONS);
 
-  const handleActivityRenderModeChange = (mode: 'collapsed' | 'text' | 'summary') => {
+  const handleActivityRenderModeChange = (mode: 'collapsed' | 'grouped' | 'summary') => {
     setActivityRenderMode(mode);
-    void updateDesktopSettings({ activityRenderMode: mode, chatRenderMode: 'live' });
+    void updateDesktopSettings({ activityRenderMode: mode, chatRenderMode: 'live', keepEarlierReplies });
   };
 
   return (
@@ -189,6 +192,19 @@ const MessagesTab: React.FC = () => {
           />
         </SettingsFieldRow>
         <div className={SETTINGS_OPTION_STACK_CLASS} data-settings-item="chat.reasoning">
+          {activityRenderMode === 'collapsed' ? (
+            <SettingsCheckboxRow
+              checked={showLiveActivityPreview}
+              onChange={(enabled) => {
+                setShowLiveActivityPreview(enabled);
+                void updateDesktopSettings({ showLiveActivityPreview: enabled });
+              }}
+              label={t('settings.openchamber.visual.field.showLiveActivityPreview')}
+              ariaLabel={t('settings.openchamber.visual.field.showLiveActivityPreview')}
+              info={t('settings.openchamber.visual.field.showLiveActivityPreviewInfo')}
+              settingsItem="chat.live-activity-preview"
+            />
+          ) : null}
           <SettingsCheckboxRow
             checked={showReasoningTraces}
             onChange={setShowReasoningTraces}
@@ -224,6 +240,17 @@ const MessagesTab: React.FC = () => {
             label={t('settings.openchamber.visual.field.showToolFileIcons')}
             ariaLabel={t('settings.openchamber.visual.field.showToolFileIconsAria')}
             settingsItem="chat.tool-file-icons"
+          />
+          <SettingsCheckboxRow
+            checked={keepEarlierReplies}
+            onChange={(enabled) => {
+              setKeepEarlierReplies(enabled);
+              void updateDesktopSettings({ keepEarlierReplies: enabled });
+            }}
+            label={t('settings.openchamber.visual.field.keepEarlierReplies')}
+            ariaLabel={t('settings.openchamber.visual.field.keepEarlierReplies')}
+            info={t('settings.openchamber.visual.field.keepEarlierRepliesInfo')}
+            settingsItem="chat.keep-earlier-replies"
           />
           <SettingsCheckboxRow
             checked={showTurnChangedFiles}
@@ -395,6 +422,8 @@ const ComposerTab: React.FC = () => {
   const setAllowPromptingSubagentSessions = useUIStore((state) => state.setAllowPromptingSubagentSessions);
   const savePastedImagesAsFiles = useUIStore((state) => state.savePastedImagesAsFiles);
   const setSavePastedImagesAsFiles = useUIStore((state) => state.setSavePastedImagesAsFiles);
+  const keepModelOnAgentSwitch = useUIStore((state) => state.keepModelOnAgentSwitch);
+  const setKeepModelOnAgentSwitch = useUIStore((state) => state.setKeepModelOnAgentSwitch);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
   const setInputSpellcheckEnabled = useUIStore((state) => state.setInputSpellcheckEnabled);
   const inputHistoryScope = useInputHistoryStore((state) => state.scope);
@@ -534,6 +563,17 @@ const ComposerTab: React.FC = () => {
             settingsItem="chat.save-pasted-images"
           />
         </div>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.layout.chat.section.agentSwitching')}>
+        <SettingsCheckboxRow
+          checked={keepModelOnAgentSwitch}
+          onChange={setKeepModelOnAgentSwitch}
+          label={t('settings.openchamber.visual.field.keepModelOnAgentSwitch')}
+          ariaLabel={t('settings.openchamber.visual.field.keepModelOnAgentSwitch')}
+          info={t('settings.openchamber.visual.field.keepModelOnAgentSwitchInfo')}
+          settingsItem="chat.keep-model-on-agent-switch"
+        />
       </SettingsSection>
 
       <SettingsSection title={t('settings.layout.chat.section.draftsAndHistory')} contentClassName="space-y-3">

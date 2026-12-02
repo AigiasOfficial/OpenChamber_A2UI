@@ -1,5 +1,5 @@
 import React from 'react';
-import { setSidebarSectionHidden } from '@/components/session/sidebar/sections/sectionActions';
+import { setSidebarSectionHidden, useSidebarSectionsUiStore } from '@/components/session/sidebar/sections/sectionActions';
 import { createPortal } from 'react-dom';
 import { isIMECompositionEvent } from '@/lib/ime';
 import {
@@ -29,7 +29,7 @@ import { SearchInMenu } from '@/components/search/SearchInMenu';
 import { SearchStatusMark } from '@/components/search/SearchStatusMark';
 import { useSearchFailureText } from '@/components/search/searchStatusText';
 import type { ContentSearchStatus } from '@/hooks/useConversationSearch';
-import { searchScopeQuery, type SearchScope } from '@/lib/search/omniQuery';
+import { searchScopeQuery } from '@/lib/search/omniQuery';
 import type { SessionProjectListProps } from '@/components/session/sidebar/projects/SessionProjectScroller';
 import { sortProjectsByOrder } from '@/components/session/sidebar/list/projectSort';
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,7 @@ import { resolveSidebarGrouping, useSessionDisplayStore, type ProjectSortOrder }
 import { useUIStore } from '@/stores/useUIStore';
 import { GuestIcon } from '@/components/layout/GuestRailIcon';
 import { useGuestPages } from '@/hooks/useGuestSurfaces';
+import { useHasNativeSessionBanners } from '@/hooks/useHasNativeSessionBanners';
 import { guestPackageIconSrc, resolveGuestIconName } from '@/lib/guests/icon';
 import { getRuntimeUrlResolver } from '@/lib/runtime-url';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
@@ -72,6 +73,7 @@ import { selectHasChats } from './mobileSessionFields';
 import { getProjectLabel, normalizePath } from './mobilePaths';
 import { MobileSessionList } from './mobileSidebar/MobileSessionList';
 import { MobileRowDisplayItems } from './mobileSidebar/MobileRowDisplayItems';
+import { useMobileSessionsSearch } from './mobileSidebar/useMobileSessionsSearch';
 import { MobileSidebarActionsProvider, useMobileSidebarRowsStore, type MobileSidebarActions } from './mobileSidebar/mobileSidebarState';
 import { useEdgeSwipe } from './useEdgeSwipe';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
@@ -112,8 +114,9 @@ const MOBILE_MENU_ITEM_CLASS = 'min-h-10 items-center justify-between';
 function MobileMarkAllReadItem(): React.ReactNode {
   const { t } = useI18n();
   const hasUnread = useHasUnreadSession();
+  const hasBanners = useHasNativeSessionBanners();
   return (
-    <DropdownMenuItem disabled={!hasUnread} onClick={markAllSessionsViewed} className={MOBILE_MENU_ITEM_CLASS}>
+    <DropdownMenuItem disabled={!hasUnread && !hasBanners} onClick={markAllSessionsViewed} className={MOBILE_MENU_ITEM_CLASS}>
       <span className="flex items-center gap-2">
         <Icon name="check-double" className="size-4" />
         {t('sessions.sidebar.header.actions.markAllRead')}
@@ -187,15 +190,8 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
   const hiddenSections = useSessionDisplayStore((state) => state.hiddenSections);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const hasChats = useGlobalSessionsStore(selectHasChats);
-  const [searchText, setSearchTextState] = React.useState('');
-  const [searchScope, setSearchScope] = React.useState<SearchScope>('everything');
+  const attentionFocused = useSidebarSectionsUiStore((state) => state.focus !== null);
   const [searchStatus, setSearchStatus] = React.useState<ContentSearchStatus>(IDLE_SEARCH_STATUS);
-  const setSearchText = React.useCallback((text: string) => {
-    setSearchTextState(text);
-    if (text === '') setSearchScope('everything');
-  }, []);
-  const clearSearchText = React.useCallback(() => setSearchText(''), [setSearchText]);
-  const searchFailure = useSearchFailureText(searchStatus, searchScopeQuery(searchScope).searchIn === 'messages');
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [worktreeToDelete, setWorktreeToDelete] = React.useState<{ project: { id: string; path: string }; worktree: WorktreeMetadata } | null>(null);
   const [directoryDialogOpen, setDirectoryDialogOpen] = React.useState(false);
@@ -203,7 +199,9 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
   const [worktreeDialogProjectId, setWorktreeDialogProjectId] = React.useState<string | null>(null);
   const [editingOrder, setEditingOrder] = React.useState(false);
   const [openId, setOpenId] = React.useState(0);
-  const [searchOpen, setSearchOpen] = React.useState(false);
+  const stopEditingOrder = React.useCallback(() => setEditingOrder(false), []);
+  const { searchText, setSearchText, clearSearchText, searchScope, setSearchScope, searchOpen, setSearchOpen } = useMobileSessionsSearch(stopEditingOrder);
+  const searchFailure = useSearchFailureText(searchStatus, searchScopeQuery(searchScope).searchIn === 'messages');
   const searchShown = variant === 'drawer' || searchOpen;
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const toggleSearch = () => {
@@ -463,7 +461,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
     </>
   );
 
-  const empty = projects.length === 0 && !hasChats;
+  const empty = projects.length === 0 && !hasChats && !attentionFocused;
 
   const surfaceContent = (
       <div className="flex min-h-0 flex-1 flex-col">

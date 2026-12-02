@@ -153,6 +153,22 @@ describe('settings registry', () => {
       useUIStore.setState({ lastUsedEfforts: original });
     }
   });
+  test('a saved effort-map clear replaces populated client state, malformed maps leave it alone', () => {
+    const { recentEfforts, lastUsedEfforts } = useUIStore.getState();
+    try {
+      const populated = { recentEfforts: { 'anthropic/claude': ['high'] }, lastUsedEfforts: { 'anthropic/claude': 'high' } };
+      useUIStore.setState(populated);
+      expect(parseSettingsDocument({ recentEfforts: { 'anthropic/claude': [3] }, lastUsedEfforts: { 'anthropic/claude': 3 } })).toEqual({});
+      const parsed = parseSettingsDocument({ recentEfforts: {}, lastUsedEfforts: {} });
+      expect(parsed).toEqual({ recentEfforts: {}, lastUsedEfforts: {} });
+      if (!parsed) throw new Error('Expected valid settings');
+      applySettingsToStores(parsed);
+      expect(useUIStore.getState().recentEfforts).toEqual({});
+      expect(useUIStore.getState().lastUsedEfforts).toEqual({});
+    } finally {
+      useUIStore.setState({ recentEfforts, lastUsedEfforts });
+    }
+  });
   test('project paths retain absolute Windows roots across parsing and serialization', () => {
     const parsed = parseSettingsDocument({ projects: [
       { path: 'c:\\', label: 'Drive' },
@@ -333,13 +349,24 @@ describe('settings registry', () => {
     expect(parseSettingsDocument({ activityRenderMode: 'summary' })).toEqual({ activityRenderMode: 'summary' });
   });
 
-  test('reads the old Wide chat layout switch as the Full chat width until a width is picked', () => {
+  test('reads the removed Show notes mode as Grouped with earlier replies kept open until either is chosen', () => {
+    expect(parseSettingsDocument({ activityRenderMode: 'text' }))
+      .toEqual({ activityRenderMode: 'grouped', keepEarlierReplies: true });
+    expect(parseSettingsDocument({ activityRenderMode: 'text', keepEarlierReplies: false }))
+      .toEqual({ activityRenderMode: 'grouped', keepEarlierReplies: false });
+    expect(parseSettingsDocument({ activityRenderMode: 'grouped' })).toEqual({ activityRenderMode: 'grouped' });
+    expect(parseSettingsDocument({ chatRenderMode: 'sorted', activityRenderMode: 'text' }))
+      .toEqual({ chatRenderMode: 'sorted', activityRenderMode: 'collapsed' });
+  });
+
+  test('reads the old Wide chat layout switch and the retired Full width as Wider', () => {
     expect(parseSettingsDocument({ wideChatLayoutEnabled: true }))
-      .toEqual({ wideChatLayoutEnabled: true, chatWidth: 'full' });
+      .toEqual({ wideChatLayoutEnabled: true, chatWidth: 'wider' });
     expect(parseSettingsDocument({ wideChatLayoutEnabled: false }))
       .toEqual({ wideChatLayoutEnabled: false, chatWidth: 'default' });
     expect(parseSettingsDocument({ wideChatLayoutEnabled: true, chatWidth: 'wider' }))
       .toEqual({ wideChatLayoutEnabled: true, chatWidth: 'wider' });
+    expect(parseSettingsDocument({ chatWidth: 'full' })).toEqual({ chatWidth: 'wider' });
     expect(parseSettingsDocument({ chatWidth: 'wide' })).toEqual({});
   });
 
@@ -406,6 +433,16 @@ describe('custom stt endpoint path setting', () => {
     expect(SETTINGS_REGISTRY.sttEndpointPath.scope).toBe('instance');
     expect(parseSettingsDocument({ sttEndpointPath: ' /speech_to_text ' })).toEqual({ sttEndpointPath: '/speech_to_text' });
     expect(parseSettingsDocument({ sttEndpointPath: `/${'a'.repeat(1024)}` })).toEqual({});
+  });
+});
+
+describe('stt key provider setting', () => {
+  test('is an instance setting that keeps none as an empty choice and caps the id', () => {
+    expect(SETTINGS_REGISTRY.sttKeyProvider.scope).toBe('instance');
+    expect(parseSettingsDocument({ sttKeyProvider: ' gateway ' })).toEqual({ sttKeyProvider: 'gateway' });
+    expect(parseSettingsDocument({ sttKeyProvider: '' })).toEqual({ sttKeyProvider: '' });
+    expect(parseSettingsDocument({ sttKeyProvider: 'a'.repeat(257) })).toEqual({});
+    expect(parseSettingsDocument({ sttKeyProvider: 7 })).toEqual({});
   });
 });
 

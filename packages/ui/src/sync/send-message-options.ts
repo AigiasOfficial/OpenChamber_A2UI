@@ -34,4 +34,7 @@ export type SendMessageOptions = {
   recordEffort?: boolean
   effortRevision?: number
   progress?: SendProgress
+  keepSessionModel?: boolean
+  shownModelFallback?: boolean
+  keepSessionAgent?: boolean
 }

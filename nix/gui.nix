@@ -111,6 +111,16 @@ stdenv.mkDerivation {
     cp -a "${openchamberCore.passthru.bunDeps}/packages/electron/node_modules" \
       ./app/packages/electron/node_modules
 
+    # The main process inlines translations shared with the UI through relative
+    # imports (../ui/src). Only the bundle step reads them; installPhase leaves
+    # packages/ui out of the app.
+    mkdir -p ./app/packages/ui
+    ln -s "$PWD/packages/ui/src" ./app/packages/ui/src
+    # bundle:main also rewrites its output with the server build's
+    # one-byte-source helper; the link goes before installPhase copies
+    # packages/web into the app.
+    ln -s "$PWD/packages/web/scripts" ./app/packages/web/scripts
+
     # bundle:main — small electron-* deps get inlined; @openchamber/web and
     # the native modules stay external and resolve from node_modules at
     # runtime, exactly as in the packaged AppImage.
@@ -118,6 +128,7 @@ stdenv.mkDerivation {
       cd ./app/packages/electron
       bun ./scripts/bundle-main.mjs
     )
+    rm ./app/packages/web/scripts
 
     # ...plus rebuild:native. Under Electron the server runs on Node, so
     # node-pty must exist as a compiled addon. bun-pty stays untouched: its
@@ -160,6 +171,11 @@ stdenv.mkDerivation {
         CFBundleURLTypes=[dict(CFBundleURLName="OpenChamber", CFBundleURLSchemes=["openchamber"])],
         NSLocalNetworkUsageDescription=package["build"]["mac"]["extendInfo"]["NSLocalNetworkUsageDescription"],
         NSAppleEventsUsageDescription=package["build"]["mac"]["extendInfo"]["NSAppleEventsUsageDescription"],
+        NSCalendarsUsageDescription=package["build"]["mac"]["extendInfo"]["NSCalendarsUsageDescription"],
+        NSCalendarsFullAccessUsageDescription=package["build"]["mac"]["extendInfo"]["NSCalendarsFullAccessUsageDescription"],
+        NSCalendarsWriteOnlyAccessUsageDescription=package["build"]["mac"]["extendInfo"]["NSCalendarsWriteOnlyAccessUsageDescription"],
+        NSRemindersUsageDescription=package["build"]["mac"]["extendInfo"]["NSRemindersUsageDescription"],
+        NSRemindersFullAccessUsageDescription=package["build"]["mac"]["extendInfo"]["NSRemindersFullAccessUsageDescription"],
         # Finder and openchamber:// links start this executable directly, past the
         # wrapper's PATH, so name the pinned CLI here too. Settings still win.
         LSEnvironment=dict(OPENCODE_BINARY="${opencodeCli}/bin/opencode"),
@@ -177,6 +193,11 @@ stdenv.mkDerivation {
       executable="$tree/openchamber"
     ''}
     mkdir -p "$resources"
+    ${lib.optionalString stdenv.hostPlatform.isDarwin ''
+      mkdir -p "$resources/opencode-server"
+      $CC -O2 packages/electron/scripts/opencode-process-probe.c \
+        -o "$resources/opencode-server/opencode-process-probe"
+    ''}
 
     # resources/app = the unpacked equivalent of app.asar: the electron
     # package.json (main: dist-bundle/entry.mjs), the bundled main process,
@@ -185,7 +206,7 @@ stdenv.mkDerivation {
     mkdir -p "$app"
     cp "${self}/packages/electron/package.json" "$app/package.json"
     cp -a ./app/packages/electron/dist-bundle "$app/dist-bundle"
-    cp "${self}/packages/electron/preload.mjs" "$app/preload.mjs"
+    cp "${self}/packages/electron/preload.cjs" "$app/preload.cjs"
     cp -a ./app/node_modules "$app/node_modules"
 
     # Keep the workspace geometry (root package.json + node_modules +
